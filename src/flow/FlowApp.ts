@@ -1,15 +1,6 @@
 import * as THREE from 'three';
-import { buildHeroGardener } from '../entities/HeroGardener';
-import {
-  createCutPaperMaterial,
-  resetObjectIds,
-  type CutPaperOptions,
-} from '../render/CutPaperMaterial';
-import {
-  buildCountrysideScenes,
-  COUNTRYSIDE_PRESETS,
-} from '../render/dioramas/CountrysideScenes';
-import { type DioramaMaterialFactory } from '../render/dioramas/dioramaHelpers';
+import { COUNTRYSIDE_PRESETS } from '../render/dioramas/CountrysideScenes';
+import { resetObjectIds } from '../render/CutPaperMaterial';
 import { getGroundDetailAtlas } from '../render/foliage/GroundDetailAtlas';
 import { getLeafClusterAtlas } from '../render/foliage/LeafClusterAtlas';
 import { DEFAULT_STYLE_PARAMS, InkPipeline } from '../render/InkPipeline';
@@ -29,17 +20,16 @@ import {
   type FlowState,
 } from './FlowStateMachine';
 import { FramePacer, type FramePacingStats } from './FramePacer';
-import { drawLoadingScreenFrame } from './LoadingScreenCanvas';
+import { buildGameplayMeadowScene } from './GameplayScene';
+import { drawLoadingScreenFrame, drawLoadingWindExit } from './LoadingScreenCanvas';
 import {
   buildMenuVistaScene,
-  buildMenuVistaSceneChunked,
   MENU_VISTA_CLOSEUPS,
   MENU_VISTA_PRESET,
+  type MenuVistaHandle,
   type VistaCloseupKind,
 } from './MenuVistaScene';
-
-const MEADOW_PLANET_R = 20;
-const MEADOW_CENTER_Y = -MEADOW_PLANET_R;
+import { detectQualityConfig, type QualityConfig } from './QualityTier';
 
 export interface FlowSnapshotRenderer {
   captureLoading(dstCanvas: HTMLCanvasElement, localTimeSec: number, progress: number): void;
@@ -55,39 +45,6 @@ export interface FlowSnapshotRenderer {
     outgoingProgress?: number,
   ): void;
   dispose(): void;
-}
-
-function buildGameplayMeadowScene(shared: InkPipeline['shared']): THREE.Scene {
-  const scene = new THREE.Scene();
-  const mat = ((o: CutPaperOptions): THREE.ShaderMaterial =>
-    createCutPaperMaterial(o, shared)) as DioramaMaterialFactory;
-  mat.shared = shared;
-  const planetCenter = new THREE.Vector3(0, MEADOW_CENTER_Y, 0);
-  const worldUp = new THREE.Vector3(0, 1, 0);
-  const surfaceNormalAt = (x: number, z: number) => new THREE.Vector3(x, MEADOW_PLANET_R, z).normalize();
-  const placeIn = (parent: THREE.Group, obj: THREE.Object3D, x: number, z: number, yOffset = 0, yawRad = 0) => {
-    const n = surfaceNormalAt(x, z);
-    const p = n.clone().multiplyScalar(MEADOW_PLANET_R + yOffset).add(planetCenter);
-    obj.position.copy(p);
-    obj.quaternion.multiplyQuaternions(
-      new THREE.Quaternion().setFromUnitVectors(worldUp, n),
-      new THREE.Quaternion().setFromAxisAngle(worldUp, yawRad),
-    );
-    parent.add(obj);
-    return p;
-  };
-  const groups = buildCountrysideScenes({
-    mat,
-    shared,
-    planetRadius: MEADOW_PLANET_R,
-    planetCenterY: MEADOW_CENTER_Y,
-    surfaceNormalAt,
-    placeIn,
-  });
-  const meadow = groups.meadow;
-  placeIn(meadow, buildHeroGardener(mat), 0.0, 0.25, 0, Math.PI * 0.96);
-  scene.add(meadow);
-  return scene;
 }
 
 function applyMenuCamera(camera: THREE.PerspectiveCamera, timeSec: number, px = 0, py = 0, reduced = false): void {
@@ -126,11 +83,6 @@ function applyGameplayCamera(
   camera.updateProjectionMatrix();
 }
 
-/**
- * Deterministic offscreen snapshot renderer for `/golden` (15 shots) and `/compare` `FLOW` tab
- * (10 fps filmstrips + empirical 30 fps recording). Uses the exact same GPU liquid metaball
- * reveal & single-atlas instanced flower shower as live gameplay.
- */
 export function createFlowSnapshotRenderer(webglCanvas: HTMLCanvasElement): FlowSnapshotRenderer {
   const pipeline = new InkPipeline(webglCanvas, { ...DEFAULT_STYLE_PARAMS });
   const menuVista = buildMenuVistaScene(pipeline.shared, false);
@@ -178,10 +130,7 @@ export function createFlowSnapshotRenderer(webglCanvas: HTMLCanvasElement): Flow
     captureLoading(dstCanvas, localTimeSec, progress) {
       const ctx = dstCanvas.getContext('2d');
       if (!ctx) return;
-      drawLoadingScreenFrame(ctx, dstCanvas.width, dstCanvas.height, {
-        localTimeSec,
-        progress,
-      });
+      drawLoadingScreenFrame(ctx, dstCanvas.width, dstCanvas.height, { localTimeSec, progress });
     },
     captureMenu(dstCanvas, timeSec, includeEnterTag = true) {
       const w = dstCanvas.width;
@@ -230,7 +179,6 @@ export function createFlowSnapshotRenderer(webglCanvas: HTMLCanvasElement): Flow
       }
       const oCtx = outgoingBuf.getContext('2d');
       if (oCtx) {
-        // Pure clean white paper liquid sheet (loading text already smoothly faded out before shower!)
         oCtx.fillStyle = '#ffffff';
         oCtx.fillRect(0, 0, w, h);
       }
@@ -246,28 +194,12 @@ export function createFlowSnapshotRenderer(webglCanvas: HTMLCanvasElement): Flow
         setMenuLook();
         menuVista.update(sceneTimeSec, false);
         applyMenuCamera(menuCam, sceneTimeSec, 0, 0, sceneTimeSec === 0);
-        pipeline.renderAtBackingSizeWithOverlay(
-          menuVista.scene,
-          menuCam,
-          sceneTimeSec,
-          w,
-          h,
-          dstCanvas,
-          overlayFn,
-        );
+        pipeline.renderAtBackingSizeWithOverlay(menuVista.scene, menuCam, sceneTimeSec, w, h, dstCanvas, overlayFn);
       } else {
         playCam.aspect = w / Math.max(1, h);
         setPlayLook();
         applyGameplayCamera(playCam, sceneTimeSec, tSec / FLOW_TIMING.showerDurationSec, false);
-        pipeline.renderAtBackingSizeWithOverlay(
-          gameplayScene,
-          playCam,
-          sceneTimeSec,
-          w,
-          h,
-          dstCanvas,
-          overlayFn,
-        );
+        pipeline.renderAtBackingSizeWithOverlay(gameplayScene, playCam, sceneTimeSec, w, h, dstCanvas, overlayFn);
       }
     },
     dispose() {
@@ -290,15 +222,42 @@ export interface FlowAppOptions {
   webglCanvas: HTMLCanvasElement;
   overlayCanvas: HTMLCanvasElement;
   enterButton: HTMLButtonElement;
+  enterScrollCanvas?: HTMLCanvasElement | null;
   menuUiEl: HTMLElement;
   gameplayHudEl: HTMLElement;
   backToMenuBtn: HTMLButtonElement;
   devMenuEl: HTMLElement;
   srStatusEl: HTMLElement;
   fallbackEl: HTMLElement;
+  perfOverlayEl?: HTMLElement | null;
+  watchdogModalEl?: HTMLElement | null;
+  watchdogLogEl?: HTMLElement | null;
+  liteModeBtn?: HTMLButtonElement | null;
+  initialElapsedSec?: number;
 }
 
 export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
+  const qs = new URLSearchParams(window.location.search);
+  const debugPerf = qs.get('debug') === 'perf';
+  const qCfg: QualityConfig = detectQualityConfig();
+
+  const errorLog: string[] = [];
+  const pushError = (msg: string) => {
+    errorLog.push(`[${new Date().toISOString().slice(11, 19)}] ${msg}`);
+    if (errorLog.length > 20) errorLog.shift();
+    if (opts.watchdogLogEl) opts.watchdogLogEl.textContent = errorLog.join('\n') || 'No errors recorded.';
+  };
+  const onErr = (e: ErrorEvent) => pushError(`Error: ${e.message}`);
+  const onRej = (e: PromiseRejectionEvent) => pushError(`Rejection: ${String(e.reason)}`);
+  window.addEventListener('error', onErr);
+  window.addEventListener('unhandledrejection', onRej);
+
+  opts.liteModeBtn?.addEventListener('click', () => {
+    const u = new URL(window.location.href);
+    u.searchParams.set('q', 'low');
+    window.location.href = u.toString();
+  });
+
   const probe = document.createElement('canvas');
   if (!probe.getContext('webgl2')) {
     opts.fallbackEl.classList.remove('hidden');
@@ -311,39 +270,60 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   try {
     resetObjectIds(10);
     pipeline = new InkPipeline(opts.webglCanvas, { ...DEFAULT_STYLE_PARAMS });
-  } catch {
+    pipeline.setLowTierMode(qCfg.lowPassInk);
+  } catch (err) {
+    pushError(String(err));
     opts.fallbackEl.classList.remove('hidden');
     opts.overlayCanvas.style.display = 'none';
     opts.menuUiEl.style.display = 'none';
     return { dispose() {} };
   }
 
+  // WebGL context-lost / restored recovery
+  let contextLost = false;
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    contextLost = true;
+    pushError('WebGL context lost — waiting for restore…');
+  };
+  const onContextRestored = () => {
+    contextLost = false;
+    pushError('WebGL context restored.');
+    if (menuVista) void pipeline.warmUpAsync(menuVista.scene, menuCam, yieldToMain);
+  };
+  opts.webglCanvas.addEventListener('webglcontextlost', onContextLost);
+  opts.webglCanvas.addEventListener('webglcontextrestored', onContextRestored);
+
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  const isMobile = window.innerWidth < 768;
   const fsm = new FlowStateMachine();
   const pacer = new FramePacer();
   const shower = new FlowerShowerRenderer();
-  const enterTag = new MenuEnterTagController(opts.enterButton, () => onEnterMenu());
+  const enterTag = new MenuEnterTagController(opts.enterButton, () => onEnterMenu(), opts.enterScrollCanvas);
   const overlayCtx = opts.overlayCanvas.getContext('2d');
   const outgoingCanvas = document.createElement('canvas');
 
   let cssW = window.innerWidth;
   let cssH = Math.max(1, window.innerHeight);
-  let dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
-  let backingW = Math.round(cssW * dpr);
-  let backingH = Math.round(cssH * dpr);
+  let dpr = Math.min(window.devicePixelRatio || 1, qCfg.dprCap);
+  let resScale = 1.0;
+  let backingW = Math.round(cssW * dpr * resScale);
+  let backingH = Math.round(cssH * dpr * resScale);
 
   const resize = () => {
     cssW = window.innerWidth;
     cssH = Math.max(1, window.innerHeight);
-    dpr = Math.min(window.devicePixelRatio || 1, cssW < 768 ? 1.5 : 2);
-    backingW = Math.max(1, Math.round(cssW * dpr));
-    backingH = Math.max(1, Math.round(cssH * dpr));
+    dpr = Math.min(window.devicePixelRatio || 1, qCfg.dprCap);
+    pipeline.renderer.setPixelRatio(dpr);
+    pipeline.setResolutionScale(resScale);
     pipeline.setSize(cssW, cssH);
-    opts.overlayCanvas.width = backingW;
-    opts.overlayCanvas.height = backingH;
+    const sz = pipeline.backingSize;
+    backingW = sz.width;
+    backingH = sz.height;
+    opts.overlayCanvas.width = Math.max(1, Math.round(cssW * dpr));
+    opts.overlayCanvas.height = Math.max(1, Math.round(cssH * dpr));
     opts.overlayCanvas.style.width = `${cssW}px`;
     opts.overlayCanvas.style.height = `${cssH}px`;
+    enterTag.resize(cssW, cssH, dpr);
     menuCam.aspect = cssW / cssH;
     menuCam.updateProjectionMatrix();
     playCam.aspect = cssW / cssH;
@@ -352,26 +332,22 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
 
   const menuCam = new THREE.PerspectiveCamera(MENU_VISTA_PRESET.fov, cssW / cssH, 0.2, 140);
   const playCam = new THREE.PerspectiveCamera(COUNTRYSIDE_PRESETS.meadow.fov, cssW / cssH, 0.2, 140);
-  let menuVista: ReturnType<typeof buildMenuVistaScene> | null = null;
+  let menuVista: MenuVistaHandle | null = null;
   let gameplayScene: THREE.Scene | null = null;
 
   let load1Target = 0;
   let load1Done = false;
-  let load1BeatElapsed = -1;
-  let load1Captured = false;
-  let load1Warmed = false;
-
   let load2Target = 0;
   let load2Done = false;
-  let load2BeatElapsed = -1;
-  let load2Captured = false;
-  let load2Warmed = false;
-
-  const load1Bloom: DampedState = { value: 0, vel: 0 };
-  const load2Bloom: DampedState = { value: 0, vel: 0 };
+  const load1Bloom: DampedState = { value: Math.min(0.18, (opts.initialElapsedSec ?? 0) * 0.2), vel: 0 };
+  const load2Bloom: DampedState = { value: 0.02, vel: 0 };
   let enterFadeElapsed = -1;
+  let reveal90AtSec = -1;
+  let scrollTriggeredInShower = false;
 
-  let worldTimeSec = 0;
+  let worldTimeSec = opts.initialElapsedSec ?? 0;
+  let bootWallMs = performance.now();
+  let menuReadyMs = -1;
   let px = 0;
   let py = 0;
   let targetPx = 0;
@@ -381,8 +357,22 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   let rafId = 0;
   let lastNow = performance.now();
   let fps = 60;
+  let lastFrameMs = 16;
   let fpsFrames = 0;
   let fpsAccum = 0;
+  let dynAccum = 0;
+
+  // 25 s loading watchdog
+  const watchdogTimer = window.setTimeout(() => {
+    if (!disposed && !load1Done && opts.watchdogModalEl) {
+      pushError('Watchdog triggered after 25 s (load1Done=false).');
+      opts.watchdogModalEl.classList.remove('hidden');
+    }
+  }, 25000);
+
+  if (debugPerf && opts.perfOverlayEl) {
+    opts.perfOverlayEl.classList.remove('hidden');
+  }
 
   const setMenuLook = () => {
     pipeline.setBackdropScene(null);
@@ -409,7 +399,6 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
     });
   };
 
-  /** Pure clean white paper liquid sheet (loading text fades away smoothly during calm beat!). */
   const setCleanWhiteOutgoing = () => {
     if (outgoingCanvas.width !== 64 || outgoingCanvas.height !== 64) {
       outgoingCanvas.width = 64;
@@ -423,19 +412,12 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
     }
   };
 
-  /**
-   * Non-blocking chunked preload for LOADING_1:
-   *   - Worker OffscreenCanvas -> ImageBitmap flower atlas
-   *   - <= 3.5 ms sliced scene construction
-   *   - KHR_parallel_shader_compile async shader warm-up + hidden shower frame
-   */
   const startPreload1 = async () => {
     try {
       await fetch('/style-v1.json').catch(() => null);
       if (disposed) return;
       load1Target = 0.14;
 
-      // Kick off Worker atlas decode off the main thread in parallel!
       const atlasPromise = shower.prepareAtlasAsync(yieldToMain);
       await yieldToMain();
       if (disposed) return;
@@ -450,10 +432,16 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       await yieldToMain();
       if (disposed) return;
 
+      // Lazy import MenuVistaScene
+      const vistaMod = await import('./MenuVistaScene');
+      if (disposed) return;
       if (!menuVista) {
-        menuVista = await buildMenuVistaSceneChunked(pipeline.shared, cssW < 768, (frac) => {
-          load1Target = 0.40 + frac * 0.34;
-        });
+        menuVista = await vistaMod.buildMenuVistaSceneChunked(
+          pipeline.shared,
+          cssW < 768,
+          (frac) => { load1Target = 0.40 + frac * 0.34; },
+          qCfg,
+        );
       }
       if (disposed) return;
 
@@ -462,6 +450,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       await yieldToMain();
       if (disposed) return;
 
+      setCleanWhiteOutgoing();
       setMenuLook();
       await pipeline.warmUpAsync(menuVista.scene, menuCam, yieldToMain);
       if (disposed) return;
@@ -470,9 +459,11 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       await shower.warmUp(pipeline.renderer, yieldToMain);
       if (disposed) return;
 
+      window.clearTimeout(watchdogTimer);
       load1Target = 1.0;
       load1Done = true;
-    } catch {
+    } catch (err) {
+      pushError(`Preload1: ${String(err)}`);
       load1Target = 1.0;
       load1Done = true;
     }
@@ -482,14 +473,16 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   const startPreload2 = async () => {
     if (load2Started) return;
     load2Started = true;
-    load2Target = 0.12;
+    load2Target = 0.14;
     try {
       await yieldToMain();
       if (disposed) return;
+      const gpMod = await import('./GameplayScene');
+      if (disposed) return;
       if (!gameplayScene) {
-        gameplayScene = buildGameplayMeadowScene(pipeline.shared);
+        gameplayScene = gpMod.buildGameplayMeadowScene(pipeline.shared);
       }
-      load2Target = 0.62;
+      load2Target = 0.65;
       await yieldToMain();
       if (disposed) return;
 
@@ -500,21 +493,22 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       load2Target = 1.0;
       load2Done = true;
       if (fsm.state === 'MENU') setMenuLook();
-    } catch {
+    } catch (err) {
+      pushError(`Preload2: ${String(err)}`);
       load2Target = 1.0;
       load2Done = true;
     }
   };
 
   const updateHudVisibility = (state: FlowState) => {
-    const isMenu = state === 'MENU';
+    const isMenu = state === 'MENU' || (state === 'FLOWER_SHOWER_A' && scrollTriggeredInShower);
     opts.menuUiEl.style.display = isMenu ? 'block' : 'none';
     if (!isMenu) enterTag.hideImmediate();
     opts.gameplayHudEl.classList.toggle('hidden', state !== 'GAMEPLAY');
-    // GPU shower renders straight onto WebGL2 canvas -> overlayCanvas only needed for LOADING & MENU fade
     const showOverlay =
       state === 'LOADING_1' ||
       state === 'LOADING_2' ||
+      ((state === 'FLOWER_SHOWER_A' || state === 'FLOWER_SHOWER_B') && fsm.stateElapsedSec < FLOW_TIMING.loadingExitGustSec) ||
       (state === 'MENU' && enterFadeElapsed >= 0);
     opts.overlayCanvas.style.display = showOverlay ? 'block' : 'none';
     opts.srStatusEl.textContent =
@@ -522,24 +516,24 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   };
 
   fsm.onChange((next) => {
-    if (next === 'LOADING_1') {
-      load1BeatElapsed = -1;
-      load1Captured = false;
-      load1Warmed = false;
-    } else if (next === 'FLOWER_SHOWER_A') {
+    if (next === 'FLOWER_SHOWER_A') {
+      reveal90AtSec = -1;
+      scrollTriggeredInShower = false;
+      setCleanWhiteOutgoing();
       setMenuLook();
       onShowerStartAudioHook('A');
     } else if (next === 'MENU') {
+      if (menuReadyMs < 0) menuReadyMs = Math.round(performance.now() - bootWallMs);
       setMenuLook();
-      enterTag.rollIn();
+      if (!enterTag.isActive) enterTag.rollIn();
       void startPreload2();
     } else if (next === 'LOADING_2') {
-      load2BeatElapsed = -1;
-      load2Captured = false;
-      load2Warmed = false;
-      load2Bloom.value = 0.1;
+      load2Bloom.value = 0.02;
       load2Bloom.vel = 0;
     } else if (next === 'FLOWER_SHOWER_B') {
+      reveal90AtSec = -1;
+      scrollTriggeredInShower = false;
+      setCleanWhiteOutgoing();
       setGameplayLook();
       onShowerStartAudioHook('B');
     } else if (next === 'GAMEPLAY') {
@@ -565,7 +559,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       return;
     }
     if ((e.key === 'Enter' || e.key === ' ') && fsm.state === 'MENU' && enterFadeElapsed < 0) {
-      if (document.activeElement !== opts.enterButton) {
+      if (enterTag.isInteractive && document.activeElement !== opts.enterButton) {
         e.preventDefault();
         onEnterMenu();
       }
@@ -590,7 +584,6 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
     fsm.jumpTo('MENU');
   });
 
-  // Hidden dev state-jump bar (toggle with backtick ` or ?dev=1)
   const devButtons = ALL_FLOW_STATES.map((st) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -600,7 +593,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       enterFadeElapsed = -1;
       shower.prepareAtlasSync();
       if (st === 'MENU' || st === 'FLOWER_SHOWER_A') {
-        if (!menuVista) menuVista = buildMenuVistaScene(pipeline.shared, cssW < 768);
+        if (!menuVista) menuVista = buildMenuVistaScene(pipeline.shared, cssW < 768, qCfg);
         setMenuLook();
       }
       if (st === 'GAMEPLAY' || st === 'FLOWER_SHOWER_B') {
@@ -609,9 +602,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
         load2Target = 1;
         setGameplayLook();
       }
-      if (st === 'FLOWER_SHOWER_A' || st === 'FLOWER_SHOWER_B') {
-        setCleanWhiteOutgoing();
-      }
+      if (st === 'FLOWER_SHOWER_A' || st === 'FLOWER_SHOWER_B') setCleanWhiteOutgoing();
       fsm.jumpTo(st);
     });
     opts.devMenuEl.appendChild(b);
@@ -620,15 +611,13 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   const devReadout = document.createElement('span');
   devReadout.className = 'dev-readout';
   opts.devMenuEl.appendChild(devReadout);
-  if (new URLSearchParams(window.location.search).get('dev') === '1') {
-    opts.devMenuEl.classList.remove('hidden');
-  }
+  if (qs.get('dev') === '1') opts.devMenuEl.classList.remove('hidden');
 
   const updateDevMenu = () => {
     for (let i = 0; i < devButtons.length; i++) {
       devButtons[i].el.classList.toggle('active', devButtons[i].state === fsm.state);
     }
-    devReadout.textContent = `${fsm.state} · ${fps} FPS`;
+    devReadout.textContent = `${fsm.state} · ${fps} FPS (${qCfg.tier})`;
   };
 
   (window as unknown as Record<string, unknown>).__flowApp = {
@@ -638,19 +627,22 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       load1Progress: load1Bloom.value,
       load2Progress: load2Bloom.value,
       fps,
+      tier: qCfg.tier,
+      resScale,
+      menuReadyMs,
+      perf: pipeline.getPerfStats(),
+      errors: [...errorLog],
     }),
     getFramePacing: (): FramePacingStats => pacer.getStats(),
     resetFramePacing: () => pacer.reset(),
     jumpTo: (st: FlowState) => {
       enterFadeElapsed = -1;
       shower.prepareAtlasSync();
-      if (!menuVista) menuVista = buildMenuVistaScene(pipeline.shared, cssW < 768);
+      if (!menuVista) menuVista = buildMenuVistaScene(pipeline.shared, cssW < 768, qCfg);
       if (!gameplayScene && (st === 'GAMEPLAY' || st === 'FLOWER_SHOWER_B')) {
         gameplayScene = buildGameplayMeadowScene(pipeline.shared);
       }
-      if (st === 'FLOWER_SHOWER_A' || st === 'FLOWER_SHOWER_B') {
-        setCleanWhiteOutgoing();
-      }
+      if (st === 'FLOWER_SHOWER_A' || st === 'FLOWER_SHOWER_B') setCleanWhiteOutgoing();
       fsm.jumpTo(st);
     },
     pressEnter: onEnterMenu,
@@ -659,16 +651,18 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   resize();
   pacer.reset();
   fsm.jumpTo('LOADING_1');
+  if (opts.initialElapsedSec) fsm.tick(opts.initialElapsedSec);
   void startPreload1();
 
   const loop = (now: number) => {
     if (disposed) return;
     rafId = requestAnimationFrame(loop);
-    if (paused) return;
+    if (paused || contextLost) return;
 
     const rawDtMs = now - lastNow;
     lastNow = now;
     const dt = rawDtMs > 0 ? Math.min(0.05, rawDtMs * 0.001) : 0.016;
+    lastFrameMs = rawDtMs > 0 ? rawDtMs : 16;
     if (rawDtMs > 0.5) pacer.recordFrame(rawDtMs, fsm.state, now);
 
     fpsFrames++;
@@ -678,13 +672,36 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       fpsFrames = 0;
       fpsAccum = 0;
       if (!opts.devMenuEl.classList.contains('hidden')) updateDevMenu();
+      if (debugPerf && opts.perfOverlayEl) {
+        const ps = pipeline.getPerfStats();
+        opts.perfOverlayEl.textContent =
+          `TIER: ${qCfg.tier.toUpperCase()} (${qCfg.source})  DPR: ${dpr.toFixed(1)}  RES: ${Math.round(resScale * 100)}%\n` +
+          `FPS: ${fps}  FRAME: ${lastFrameMs.toFixed(1)} ms\n` +
+          `CALLS: ${ps.drawCalls}  TRIS: ${ps.triangles}\n` +
+          `EST VRAM: ${ps.estVramMB} MB  ${ps.backingW}×${ps.backingH}`;
+      }
+    }
+
+    // Dynamic resolution scaling to hold >= 55 FPS during active 3D states
+    if (fsm.state === 'MENU' || fsm.state === 'GAMEPLAY' || fsm.state === 'FLOWER_SHOWER_A') {
+      dynAccum += dt;
+      if (dynAccum >= 1.5) {
+        dynAccum = 0;
+        if (fps < 50 && resScale > qCfg.minResScale) {
+          resScale = Math.max(qCfg.minResScale, Number((resScale - 0.1).toFixed(2)));
+          resize();
+        } else if (fps >= 58 && resScale < 1.0) {
+          resScale = Math.min(1.0, Number((resScale + 0.1).toFixed(2)));
+          resize();
+        }
+      }
     }
 
     worldTimeSec += dt;
     px += (targetPx - px) * Math.min(1, dt * 3.8);
     py += (targetPy - py) * Math.min(1, dt * 3.8);
     fsm.tick(dt);
-    enterTag.update(dt, reducedMotion);
+    enterTag.update(dt, reducedMotion, cssW, cssH, dpr);
 
     if (!overlayCtx) return;
     const st = fsm.state;
@@ -695,36 +712,18 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
     }
 
     if (st === 'LOADING_1') {
-      // Smoothly pace visual bloom so it arrives at 100% by minLoadingSec - loadingHoldBeatSec
-      const minActive = FLOW_TIMING.minLoadingSec - FLOW_TIMING.loadingHoldBeatSec;
-      const timeCap = clamp01(fsm.stateElapsedSec / Math.max(0.1, minActive));
+      const timeCap = clamp01(fsm.stateElapsedSec / FLOW_TIMING.minLoadingSec);
       const desired = Math.min(load1Target, timeCap);
-      criticallyDampedStep(load1Bloom, desired, 0.28, dt);
-
-      // Natural silk-wave dissolve during calm beat so "Loading..." & flower breathe smoothly out
-      let fadeOutProgress = 0;
-      if (load1Done && fsm.stateElapsedSec >= minActive) {
-        if (load1BeatElapsed < 0) load1BeatElapsed = 0;
-        load1BeatElapsed += dt;
-        fadeOutProgress = clamp01(load1BeatElapsed / FLOW_TIMING.loadingHoldBeatSec);
-        if (!load1Captured && load1BeatElapsed >= 0.05) {
-          load1Captured = true;
-          setCleanWhiteOutgoing();
-        } else if (load1Captured && !load1Warmed && load1BeatElapsed >= 0.14) {
-          load1Warmed = true;
-          shower.renderWarmupFrame(pipeline.renderer);
-        }
-      }
+      criticallyDampedStep(load1Bloom, desired, 0.24, dt);
 
       overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawLoadingScreenFrame(overlayCtx, cssW, cssH, {
         localTimeSec: fsm.stateElapsedSec,
         progress: load1Bloom.value,
-        fadeOutProgress,
         reducedMotion,
       });
 
-      if (load1BeatElapsed >= FLOW_TIMING.loadingHoldBeatSec) {
+      if (load1Done && fsm.stateElapsedSec >= FLOW_TIMING.minLoadingSec && load1Bloom.value >= 0.96) {
         fsm.transitionTo('FLOWER_SHOWER_A');
       }
       return;
@@ -737,7 +736,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
         pipeline.render(menuVista.scene, menuCam, worldTimeSec);
       }
       pipeline.renderer.setRenderTarget(null);
-      shower.render(
+      const revealU = shower.render(
         pipeline.renderer,
         backingW,
         backingH,
@@ -745,7 +744,30 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
         2026,
         cssW < 768,
         reducedMotion,
+        qCfg.showerCount,
       );
+
+      // Transparent wind-gust exit overlay overlapping shower start (0.00 s blank gap!)
+      if (fsm.stateElapsedSec < FLOW_TIMING.loadingExitGustSec) {
+        opts.overlayCanvas.style.display = 'block';
+        overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawLoadingWindExit(overlayCtx, cssW, cssH, fsm.stateElapsedSec, worldTimeSec, reducedMotion);
+      } else {
+        opts.overlayCanvas.style.display = 'none';
+      }
+
+      // Trigger mustard paper scroll roll-in ~0.8 s after reveal hits 90%!
+      if (reveal90AtSec < 0 && revealU >= 0.90) reveal90AtSec = fsm.stateElapsedSec;
+      if (
+        reveal90AtSec >= 0 &&
+        !scrollTriggeredInShower &&
+        fsm.stateElapsedSec - reveal90AtSec >= FLOW_TIMING.enterScrollDelayAfter90Sec
+      ) {
+        scrollTriggeredInShower = true;
+        opts.menuUiEl.style.display = 'block';
+        enterTag.rollIn();
+      }
+
       const dur = reducedMotion ? FLOW_TIMING.reducedCrossFadeSec : FLOW_TIMING.showerDurationSec;
       if (fsm.stateElapsedSec >= dur) {
         fsm.transitionTo('MENU');
@@ -761,7 +783,6 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       }
       if (enterFadeElapsed >= 0) {
         enterFadeElapsed += dt;
-        // Delay white paper wash by 0.18 s so player clearly watches the "enter" button roll off screen!
         const washU = clamp01((enterFadeElapsed - 0.18) / Math.max(0.01, FLOW_TIMING.enterCrossFadeSec - 0.18));
         const a = easeInOutSine(washU);
         overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -779,34 +800,18 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
     }
 
     if (st === 'LOADING_2') {
-      const minActive = FLOW_TIMING.minLoadingSec - FLOW_TIMING.loadingHoldBeatSec;
-      const timeCap = clamp01(fsm.stateElapsedSec / Math.max(0.1, minActive));
+      const timeCap = clamp01(fsm.stateElapsedSec / FLOW_TIMING.minLoadingSec);
       const desired = Math.min(load2Target, timeCap);
-      criticallyDampedStep(load2Bloom, desired, 0.28, dt);
-
-      let fadeOutProgress = 0;
-      if (load2Done && fsm.stateElapsedSec >= minActive) {
-        if (load2BeatElapsed < 0) load2BeatElapsed = 0;
-        load2BeatElapsed += dt;
-        fadeOutProgress = clamp01(load2BeatElapsed / FLOW_TIMING.loadingHoldBeatSec);
-        if (!load2Captured && load2BeatElapsed >= 0.05) {
-          load2Captured = true;
-          setCleanWhiteOutgoing();
-        } else if (load2Captured && !load2Warmed && load2BeatElapsed >= 0.14) {
-          load2Warmed = true;
-          shower.renderWarmupFrame(pipeline.renderer);
-        }
-      }
+      criticallyDampedStep(load2Bloom, desired, 0.24, dt);
 
       overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawLoadingScreenFrame(overlayCtx, cssW, cssH, {
         localTimeSec: fsm.stateElapsedSec,
         progress: load2Bloom.value,
-        fadeOutProgress,
         reducedMotion,
       });
 
-      if (load2BeatElapsed >= FLOW_TIMING.loadingHoldBeatSec) {
+      if (load2Done && fsm.stateElapsedSec >= FLOW_TIMING.minLoadingSec && load2Bloom.value >= 0.96) {
         fsm.transitionTo('FLOWER_SHOWER_B');
       }
       return;
@@ -827,7 +832,17 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
         4042,
         cssW < 768,
         reducedMotion,
+        qCfg.showerCount,
       );
+
+      if (fsm.stateElapsedSec < FLOW_TIMING.loadingExitGustSec) {
+        opts.overlayCanvas.style.display = 'block';
+        overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawLoadingWindExit(overlayCtx, cssW, cssH, fsm.stateElapsedSec, worldTimeSec, reducedMotion);
+      } else {
+        opts.overlayCanvas.style.display = 'none';
+      }
+
       const dur = reducedMotion ? FLOW_TIMING.reducedCrossFadeSec : FLOW_TIMING.showerDurationSec;
       if (fsm.stateElapsedSec >= dur) {
         fsm.transitionTo('GAMEPLAY');
@@ -835,7 +850,6 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       return;
     }
 
-    // GAMEPLAY (placeholder Wildflower Meadow until Phase 3)
     if (gameplayScene) {
       applyGameplayCamera(playCam, worldTimeSec, 1, reducedMotion);
       pipeline.render(gameplayScene, playCam, worldTimeSec);
@@ -847,11 +861,16 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   return {
     dispose() {
       disposed = true;
+      window.clearTimeout(watchdogTimer);
       cancelAnimationFrame(rafId);
+      window.removeEventListener('error', onErr);
+      window.removeEventListener('unhandledrejection', onRej);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibility);
+      opts.webglCanvas.removeEventListener('webglcontextlost', onContextLost);
+      opts.webglCanvas.removeEventListener('webglcontextrestored', onContextRestored);
       shower.dispose();
       menuVista?.dispose();
       gameplayScene?.traverse((obj) => {

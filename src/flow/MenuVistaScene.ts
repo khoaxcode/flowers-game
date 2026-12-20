@@ -17,6 +17,7 @@ import { buildGroundFloraField } from '../render/foliage/FoliageBuilder';
 import { ALL_FLOWER_SPECIES, buildFlowerSpecies } from '../render/foliage/FlowerBuilder';
 import { buildDryStoneWall, buildPlanarBoulder } from '../render/foliage/RockBuilder';
 import { runChunked } from './AsyncScheduler';
+import type { QualityConfig } from './QualityTier';
 import { buildVistaBirds, type VistaBirdsHandle } from './vista/VistaBirds';
 import { buildVistaButterflies, type VistaButterfliesHandle } from './vista/VistaButterflies';
 import { buildVistaPetals, type VistaPetalsHandle } from './vista/VistaPetals';
@@ -290,7 +291,15 @@ function buildCattailClump(mat: DioramaMaterialFactory, seed: number): THREE.Gro
   return g;
 }
 
-function createMenuVistaBuilder(shared: SharedShadowUniforms, isMobile: boolean) {
+function createMenuVistaBuilder(
+  shared: SharedShadowUniforms,
+  isMobile: boolean,
+  qCfg?: QualityConfig,
+) {
+  const grassMul = qCfg?.grassMul ?? 1.0;
+  const farFlowerCount = qCfg?.farFlowerCount ?? 20;
+  const butterflyCount = qCfg?.butterflyCount ?? (isMobile ? 3 : 5);
+  const petalCount = qCfg?.petalCount ?? (isMobile ? 22 : 36);
   const scene = new THREE.Scene();
   const R = 20;
   const centerY = -R;
@@ -502,7 +511,7 @@ function createMenuVistaBuilder(shared: SharedShadowUniforms, isMobile: boolean)
         swayFlowers.push({ obj: fl, baseQuat: fl.quaternion.clone(), phase: i * 0.9 });
         flowerAnchors.push(new THREE.Vector3(p.x, p.y + 0.42 * sc, p.z));
       });
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < farFlowerCount; i++) {
         const sp = ALL_FLOWER_SPECIES[(i * 3) % ALL_FLOWER_SPECIES.length];
         const x = -4.2 + (i % 10) * 0.92 + Math.sin(i * 1.9) * 0.2;
         const z = -4.4 - Math.floor(i / 10) * 1.5;
@@ -529,7 +538,13 @@ function createMenuVistaBuilder(shared: SharedShadowUniforms, isMobile: boolean)
               { x: 1.5, z: 0.45, radius: 0.7, count: 6, tallChance: 0.28, pebbleChance: 0.16 },
             ],
             calmZones: [[0.5, 0.2, 0.85]],
-            fieldArea: { xMin: -4.2, xMax: 4.2, zMin: -3.2, zMax: 3.0, attempts: isMobile ? 65 : 105 },
+            fieldArea: {
+              xMin: -4.2,
+              xMax: 4.2,
+              zMin: -3.2,
+              zMax: 3.0,
+              attempts: Math.max(18, Math.round((isMobile ? 65 : 105) * grassMul)),
+            },
           },
           shared,
         ),
@@ -537,11 +552,11 @@ function createMenuVistaBuilder(shared: SharedShadowUniforms, isMobile: boolean)
     },
     // 12. Articulated 4-species Butterflies, Swept Sky Birds & Curved Falling Petals
     () => {
-      butterfliesHandle = buildVistaButterflies(flowerAnchors, R, planetCenter, isMobile);
+      butterfliesHandle = buildVistaButterflies(flowerAnchors, R, planetCenter, isMobile, butterflyCount);
       scene.add(butterfliesHandle.group);
       birdsHandle = buildVistaBirds();
       scene.add(birdsHandle.group);
-      petalsHandle = buildVistaPetals(isMobile);
+      petalsHandle = buildVistaPetals(isMobile, petalCount);
       scene.add(petalsHandle.mesh);
     },
   ];
@@ -610,8 +625,9 @@ function createMenuVistaBuilder(shared: SharedShadowUniforms, isMobile: boolean)
 export function buildMenuVistaScene(
   shared: SharedShadowUniforms,
   isMobile = false,
+  qCfg?: QualityConfig,
 ): MenuVistaHandle {
-  const { tasks, handle } = createMenuVistaBuilder(shared, isMobile);
+  const { tasks, handle } = createMenuVistaBuilder(shared, isMobile, qCfg);
   for (let i = 0; i < tasks.length; i++) tasks[i]();
   return handle;
 }
@@ -623,8 +639,9 @@ export async function buildMenuVistaSceneChunked(
   shared: SharedShadowUniforms,
   isMobile: boolean,
   onProgress?: (fraction: number) => void,
+  qCfg?: QualityConfig,
 ): Promise<MenuVistaHandle> {
-  const { tasks, handle } = createMenuVistaBuilder(shared, isMobile);
+  const { tasks, handle } = createMenuVistaBuilder(shared, isMobile, qCfg);
   await runChunked(tasks, 3.5, onProgress);
   return handle;
 }

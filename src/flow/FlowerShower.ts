@@ -10,7 +10,7 @@ import {
   drawFullFlowerAtlas,
   getAtlasCellUvRect,
 } from './FlowerAtlasDraw';
-import { clamp01, easeInOutCubic, FLOW_TIMING } from './FlowStateMachine';
+import { clamp01, easeInOutCubic, FLOW_TIMING, smootherstep } from './FlowStateMachine';
 
 const DESKTOP_PARTICLES = 180; // Lush screen-filling curtain (144 flowers + 36 petals/leaves)
 const MOBILE_PARTICLES = 110;  // Lush mobile curtain (88 flowers + 22 petals/leaves)
@@ -20,10 +20,10 @@ interface ShowerParticleData {
   xNorm: number;
   startDelay: number;
   fallDur: number;
-  sizePx1080: number; // height in px at 1080p ref screen
+  sizePx1080: number;
   spinStart: number;
   spinSpeed: number;
-  swayAmp: number;    // normalized fraction of screen width
+  swayAmp: number;
   swayFreq: number;
   swayPhase: number;
   flutterFreq: number;
@@ -41,9 +41,8 @@ void main() {
 `;
 
 /**
- * Crisp, zero-blur pure white liquid reveal — completely decoupled from the falling flowers!
- * Uses 7 independent procedural viscous billowing lobes blended with polynomial smooth-union
- * (smin) and razor-clean ~1 px sub-pixel anti-aliasing (no fuzzy blur band, no black outline).
+ * Crisp, zero-blur pure white liquid reveal driven by Ken Perlin smootherstep S-curve.
+ * Completely decoupled from the falling flowers (no black line, no blur halo).
  */
 const REVEAL_FRAG = /* glsl */ `
 precision highp float;
@@ -65,7 +64,6 @@ float smin(float a, float b, float k) {
 void main() {
   vec4 outCol = texture(uOutgoingTex, vUv);
 
-  // Reduced-motion mode: soft alpha cross-fade
   if (uReducedFade >= 0.0) {
     float a = clamp(uReducedFade, 0.0, 1.0);
     if (a <= 0.003) discard;
@@ -74,11 +72,9 @@ void main() {
   }
 
   float aspect = uResolution.x / max(1.0, uResolution.y);
-  // Top-down normalized coords (y = 0 top, y = 1 bottom)
   vec2 p = vec2(vUv.x, 1.0 - vUv.y);
   vec2 pa = vec2(p.x * aspect, p.y);
 
-  // Clean traveling liquid sheet wave (100% independent of falling flowers!)
   float frontBase = mix(-0.08, 1.18, uRevealU);
   float env = 0.42 + 0.58 * sin(uRevealU * 3.14159);
   float wave =
@@ -86,11 +82,8 @@ void main() {
     sin(p.x * 8.6 - uTime * 0.78 + 1.3) * 0.018 +
     cos(p.x * 13.5 + uTime * 0.52) * 0.008;
   float frontY = frontBase + wave * env;
-
-  // Positive = white liquid sheet (below edge), negative = live 3D scene (above edge)
   float d = p.y - frontY;
 
-  // 7 independent procedural billowing liquid lobes (cream-like pour, zero flower coupling!)
   float lobeActive = smoothstep(0.02, 0.14, uRevealU) * (1.0 - smoothstep(0.86, 0.98, uRevealU));
   if (lobeActive > 0.001) {
     for (int i = 0; i < 7; i++) {
@@ -99,18 +92,15 @@ void main() {
       float ly = frontBase - (0.018 + 0.048 * (0.5 + 0.5 * sin(uTime * 0.88 + fi * 1.73))) * lobeActive;
       float lr = (0.056 + 0.024 * (0.5 + 0.5 * cos(fi * 2.4 + uTime * 0.45))) * lobeActive;
       vec2 diff = pa - vec2(lx * aspect, ly);
-      diff.y *= 0.82; // slightly elongated liquid pour profile
+      diff.y *= 0.82;
       float dropD = length(diff) - lr;
-      // Union white sheet (d > 0) with white liquid lobe (dropD < 0)
       d = -smin(-d, dropD, 0.088);
     }
   }
 
-  // Razor-crisp ~1 px anti-aliased edge — ZERO fuzzy blur band, ZERO black line!
   float aa = max(0.0009, fwidth(d) * 1.15);
   if (d < -aa) discard;
 
-  // Pure crisp white liquid with an ultra-subtle 0.004 meniscus sheen right inside the edge
   vec3 col = outCol.rgb;
   float sheen = (1.0 - smoothstep(0.0, 0.0055, d)) * smoothstep(-aa, 0.0012, d);
   col = mix(col, vec3(0.965, 0.976, 0.960), sheen * 0.55);
@@ -121,24 +111,22 @@ void main() {
 `;
 
 const SHOWER_VERT = /* glsl */ `
-in vec4 aPosScale;   // xy = NDC center, zw = NDC half-size (w, h)
-in vec4 aRotFlutter; // x = rotRad, y = flutterScaleY, z = alpha, w = unused
-in vec4 aUvRect;     // u0, v0, u1, v1
+in vec4 aPosScale;
+in vec4 aRotFlutter;
+in vec4 aUvRect;
 
 out vec2 vUv;
 out float vAlpha;
 
 void main() {
-  // Rotate in isotropic height-normalized square space so flowers stay 100% round at any angle!
-  vec2 local = position.xy; // -0.5..0.5
+  vec2 local = position.xy;
   local.y *= aRotFlutter.y;
-  local *= aPosScale.w * 2.0; // aPosScale.w = halfNdcH (isotropic!)
+  local *= aPosScale.w * 2.0;
 
   float c = cos(aRotFlutter.x);
   float s = sin(aRotFlutter.x);
   vec2 rotSq = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
 
-  // Convert back to NDC (aRotFlutter.w holds screen aspect = width / height)
   float aspect = max(0.25, aRotFlutter.w);
   vec2 ndcOffset = vec2(rotSq.x / aspect, rotSq.y);
 
@@ -171,7 +159,7 @@ function getParticlePool(seed: number, count: number): ShowerParticleData[] {
   if (cached) return cached;
 
   const rng = createRng(seed);
-  const flowerCount = ATLAS_FLOWER_COUNT; // 14
+  const flowerCount = ATLAS_FLOWER_COUNT;
   const list: ShowerParticleData[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -188,7 +176,6 @@ function getParticlePool(seed: number, count: number): ShowerParticleData[] {
           ? 0.50 + rng() * 0.26
           : 0.80 + rng() * 0.20;
 
-    // Big lush flowers that genuinely fill the whole screen across 3 size tiers
     const sizePx1080 = isPetalOrLeaf
       ? 58 + depth * 72
       : depth < 0.46
@@ -197,17 +184,16 @@ function getParticlePool(seed: number, count: number): ShowerParticleData[] {
           ? 148 + rng() * 96
           : 255 + rng() * 165;
 
-    // 15 even jittered columns so there are zero bare empty gaps horizontally
     const bandX = (i % 15) / 15 + rng() * (1 / 15);
-    const isLeadWave = i < Math.floor(count * 0.42);
+    const isLeadWave = i < Math.floor(count * 0.45);
     list.push({
       spriteIdx,
       xNorm: Math.max(-0.04, Math.min(1.04, bandX + (rng() - 0.5) * 0.06)),
-      // Dense rolling curtain spanning the entire screen height cleanly over ~6.8 s!
+      // First petals enter immediately at t ≈ 0.04 s (zero dead gap!)
       startDelay: isLeadWave
-        ? rng() * 0.85
-        : 0.45 + rng() * 1.85 + (1 - depth) * 0.16,
-      fallDur: 4.15 + (1 - depth) * 0.90 + rng() * 0.65,
+        ? 0.04 + rng() * 0.65
+        : 0.38 + rng() * 1.35 + (1 - depth) * 0.14,
+      fallDur: 3.10 + (1 - depth) * 0.65 + rng() * 0.50,
       sizePx1080,
       spinStart: rng() * Math.PI * 2,
       spinSpeed: (rng() > 0.5 ? 1 : -1) * (0.18 + rng() * 0.28),
@@ -221,18 +207,11 @@ function getParticlePool(seed: number, count: number): ShowerParticleData[] {
     });
   }
 
-  // Sort back-to-front so large close blossoms gracefully overlap far blooms
   list.sort((a, b) => a.depth - b.depth);
-
   particleCache.set(key, list);
   return list;
 }
 
-/**
- * Shared singleton GPU Flower Shower & Liquid Metaball Reveal renderer.
- * Draws the outgoing loading mask + ALL 72/52 falling flowers in 2 ultra-fast GPU draw calls
- * with zero per-frame JS heap allocations.
- */
 export class FlowerShowerRenderer {
   private readonly maxInstances = DESKTOP_PARTICLES;
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -338,11 +317,6 @@ export class FlowerShowerRenderer {
     return this.atlasReady;
   }
 
-  /**
-   * Always uploads an HTMLCanvasElement (blitting any Worker ImageBitmap onto atlasCanvas first!)
-   * with LinearFilter + generateMipmaps = false so flipY = true and WebGL2 completeness are
-   * 100% reliable across every browser/GPU driver.
-   */
   private installAtlasTexture(source: HTMLCanvasElement | ImageBitmap): void {
     let uploadCanvas: HTMLCanvasElement;
     if (source instanceof HTMLCanvasElement) {
@@ -358,7 +332,7 @@ export class FlowerShowerRenderer {
     }
 
     const tex = new THREE.CanvasTexture(uploadCanvas);
-    tex.colorSpace = THREE.NoColorSpace; // Direct sRGB PNG/canvas colors onto post-sRGB screen!
+    tex.colorSpace = THREE.NoColorSpace;
     tex.flipY = true;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -371,7 +345,6 @@ export class FlowerShowerRenderer {
     this.atlasReady = true;
   }
 
-  /** Synchronous atlas bake (used by deterministic `/golden` & `/compare` snapshots). */
   public prepareAtlasSync(): void {
     if (this.atlasReady) return;
     const c = document.createElement('canvas');
@@ -383,10 +356,6 @@ export class FlowerShowerRenderer {
     this.installAtlasTexture(c);
   }
 
-  /**
-   * Off-main-thread Worker `OffscreenCanvas` -> `ImageBitmap` atlas decode!
-   * Falls back to `<= 3.5 ms` chunked main-thread baking when Worker/OffscreenCanvas unavailable.
-   */
   public async prepareAtlasAsync(yieldFn: () => Promise<void>): Promise<void> {
     if (this.atlasReady) return;
 
@@ -426,7 +395,6 @@ export class FlowerShowerRenderer {
       return;
     }
 
-    // Fallback: chunked cell-by-cell main-thread bake (<= 3.5 ms per slice)
     const c = document.createElement('canvas');
     c.width = ATLAS_W;
     c.height = ATLAS_H;
@@ -436,19 +404,9 @@ export class FlowerShowerRenderer {
       drawAtlasCellByIndex(ctx, i);
     });
     await runChunked(tasks, 3.2);
-    if (typeof createImageBitmap === 'function') {
-      try {
-        const bm = await createImageBitmap(c);
-        this.installAtlasTexture(bm);
-        return;
-      } catch {
-        // Fall through to HTMLCanvasElement texture
-      }
-    }
     this.installAtlasTexture(c);
   }
 
-  /** Uploads the pre-captured loading canvas into a fresh GPU outgoing reveal texture. */
   public setOutgoingCanvas(src: HTMLCanvasElement): void {
     const tex = new THREE.CanvasTexture(src);
     tex.colorSpace = THREE.NoColorSpace;
@@ -463,10 +421,6 @@ export class FlowerShowerRenderer {
     this.revealMat.uniforms.uOutgoingTex.value = tex;
   }
 
-  /**
-   * Compiles both GPU shower/reveal shaders (parallel when supported) and renders 1 hidden
-   * warm-up frame into a tiny 64×64 offscreen target so the first real shower frame is hitch-free.
-   */
   public async warmUp(
     renderer: THREE.WebGLRenderer,
     yieldFn?: () => Promise<void>,
@@ -498,7 +452,6 @@ export class FlowerShowerRenderer {
     if (yieldFn) await yieldFn();
   }
 
-  /** Renders 1 hidden 64×64 frame with both outgoing texture & atlas texture bound (0 hitch!). */
   public renderWarmupFrame(renderer: THREE.WebGLRenderer): void {
     if (!this.warmupRT) {
       this.warmupRT = new THREE.WebGLRenderTarget(64, 64, {
@@ -513,8 +466,8 @@ export class FlowerShowerRenderer {
   }
 
   /**
-   * Draws the liquid metaball reveal mask + single instanced flower cascade straight onto
-   * the current WebGL2 render target (ZERO heap allocations per frame!).
+   * Draws crisp white smootherstep liquid reveal + lush instanced flowers.
+   * Returns current revealU (0..1) so FlowApp triggers the enter scroll ~0.8 s after reveal >= 0.90!
    */
   public render(
     renderer: THREE.WebGLRenderer,
@@ -524,7 +477,8 @@ export class FlowerShowerRenderer {
     seed: number,
     isMobile: boolean,
     reducedMotion: boolean,
-  ): void {
+    countOverride?: number,
+  ): number {
     const t = tSec > 0 ? tSec : 0;
     const aspect = w / Math.max(1, h);
 
@@ -533,19 +487,18 @@ export class FlowerShowerRenderer {
       this.revealMat.uniforms.uReducedFade.value = a;
       this.revealMat.uniforms.uResolution.value.set(w, h);
       if (a > 0.003) renderer.render(this.revealScene, this.cam);
-      return;
+      return 1 - a;
     }
 
     const rawU = clamp01(
       (t - FLOW_TIMING.showerRevealStartSec) /
         Math.max(0.01, FLOW_TIMING.showerRevealEndSec - FLOW_TIMING.showerRevealStartSec),
     );
-    // Gentle immediate S-curve so the liquid edge starts gliding visibly right away (no dead white stall!)
-    const revealU = 0.52 * rawU + 0.48 * easeInOutCubic(rawU);
+    // Symmetric Ken Perlin smootherstep S-curve
+    const revealU = smootherstep(rawU);
 
-    const count = isMobile ? MOBILE_PARTICLES : DESKTOP_PARTICLES;
+    const count = Math.min(this.maxInstances, countOverride ?? (isMobile ? MOBILE_PARTICLES : DESKTOP_PARTICLES));
     const particles = getParticlePool(seed, count);
-
     let visibleCount = 0;
 
     for (let i = 0; i < count; i++) {
@@ -554,7 +507,6 @@ export class FlowerShowerRenderer {
       if (localT <= 0 || localT >= p.fallDur) continue;
 
       const u = localT / p.fallDur;
-      // Smooth ease-in at start + gentle ease-out at end (zero abrupt velocity!)
       const sm = u * u * (3 - 2 * u);
       const yEased = 0.55 * easeInOutCubic(u) + 0.45 * sm;
 
@@ -571,28 +523,23 @@ export class FlowerShowerRenderer {
 
       const ndcX = xNorm * 2 - 1;
       const ndcY = 1 - yTopDown * 2;
-      const halfNdcH = sizeNormH; // full height = 2 * halfNdcH in NDC (range -1..1)
-      const halfNdcW = sizeNormH * aspect;
+      const halfNdcH = sizeNormH;
 
       const rot = p.spinStart + localT * p.spinSpeed;
       const flutterY = 0.74 + Math.cos(localT * p.flutterFreq + p.flutterPhase) * 0.26;
-
-      // Gentle fade out only at very bottom edge
-      const alpha = u > 0.88 ? 1 - (u - 0.88) / 0.12 : u < 0.05 ? u / 0.05 : 1;
+      const alpha = u > 0.88 ? 1 - (u - 0.88) / 0.12 : u < 0.04 ? u / 0.04 : 1;
 
       const o = visibleCount * 4;
       this.posScaleBuf[o] = ndcX;
       this.posScaleBuf[o + 1] = ndcY;
       this.posScaleBuf[o + 2] = halfNdcH * aspect;
       this.posScaleBuf[o + 3] = halfNdcH;
-      void halfNdcW;
 
       this.rotFlutterBuf[o] = rot;
       this.rotFlutterBuf[o + 1] = flutterY;
       this.rotFlutterBuf[o + 2] = alpha;
       this.rotFlutterBuf[o + 3] = aspect;
 
-      // Keep each flower locked to ITS OWN exact sprite UV rect (prevents species morphing/glitching!)
       const uv = p.uvRect;
       this.uvRectBuf[o] = uv[0];
       this.uvRectBuf[o + 1] = uv[1];
@@ -602,16 +549,14 @@ export class FlowerShowerRenderer {
       visibleCount++;
     }
 
-    // 1) Draw liquid metaball reveal mask while still covering part of the screen
     this.revealMat.uniforms.uReducedFade.value = -1;
     this.revealMat.uniforms.uResolution.value.set(w, h);
     this.revealMat.uniforms.uTime.value = t;
     this.revealMat.uniforms.uRevealU.value = revealU;
-    if (revealU < 0.996) {
+    if (revealU < 0.998) {
       renderer.render(this.revealScene, this.cam);
     }
 
-    // 2) Draw ALL falling flowers & petals in ONE GPU instanced draw call!
     if (visibleCount > 0) {
       this.showerMat.uniforms.uAtlasTex.value = this.atlasTex;
       this.showerGeo.instanceCount = visibleCount;
@@ -620,6 +565,7 @@ export class FlowerShowerRenderer {
       this.uvRectAttr.needsUpdate = true;
       renderer.render(this.showerScene, this.cam);
     }
+    return revealU;
   }
 
   public dispose(): void {

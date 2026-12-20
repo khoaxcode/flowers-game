@@ -25,20 +25,27 @@ export const ALL_FLOW_STATES: readonly FlowState[] = [
 ] as const;
 
 export const FLOW_TIMING = {
-  /** Minimum display duration for LOADING_1 and LOADING_2 (calm, unhurried pace). */
-  minLoadingSec: 4.40,
+  /** Minimum display duration for LOADING_1 and LOADING_2 (min bloom 3.0 s). */
+  minLoadingSec: 3.00,
   /** Stroke-by-stroke write-on duration for "Loading..." lettering. */
-  loadingWriteOnSec: 1.90,
-  /** Unhurried natural dissolve beat at 100% bloom so "Loading..." & flower fade like silk. */
-  loadingHoldBeatSec: 0.95,
+  loadingWriteOnSec: 1.30,
+  /** Overlapping wind-gust exit duration running on top of shower start (0 s dead gap!). */
+  loadingExitGustSec: 0.75,
+  /** Calm dissolve beat compatibility constant. */
+  loadingHoldBeatSec: 0.75,
   /** Continuous smooth cycle cadence for the 3 dots after write-on completes. */
-  dotCycleSec: 0.60,
+  dotCycleSec: 0.52,
 
-  /** Total flower shower duration (slow, dreamy drift). */
-  showerDurationSec: 6.80,
-  /** Soft white liquid metaball reveal start/end (duration 4.40 s). */
-  showerRevealStartSec: 0.20,
-  showerRevealEndSec: 4.60,
+  /** Total flower shower duration (overlapping reveal + trailing petals). */
+  showerDurationSec: 5.20,
+  /** Crisp white liquid smootherstep S-curve reveal start/end (3.30 s duration). */
+  showerRevealStartSec: 0.10,
+  showerRevealEndSec: 3.40,
+
+  /** Mustard paper scroll enter button roll-in delay after reveal hits 90%, duration, input enable. */
+  enterScrollDelayAfter90Sec: 0.80,
+  enterScrollDurSec: 1.80,
+  enterInputEnableSec: 1.00,
 
   /** Paper cross-fade from MENU -> LOADING_2 giving the "enter" button time to roll off screen. */
   enterCrossFadeSec: 0.72,
@@ -49,6 +56,12 @@ export const FLOW_TIMING = {
 
 export function clamp01(x: number): number {
   return x <= 0 ? 0 : x >= 1 ? 1 : x;
+}
+
+/** Ken Perlin smootherstep S-curve: symmetric ease with zero 1st & 2nd derivatives at ends. */
+export function smootherstep(t: number): number {
+  const x = clamp01(t);
+  return x * x * x * (x * (x * 6 - 15) + 10);
 }
 
 export function easeInOutSine(t: number): number {

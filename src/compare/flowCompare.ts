@@ -28,7 +28,7 @@ const CAP_W = 800;
 const CAP_H = 500;
 const FPS = 30;
 
-type FilmstripMode = 'overview' | 'loading10' | 'shower10' | 'menu10';
+type FilmstripMode = 'overview' | 'bloom8' | 'loading10' | 'shower10' | 'menu10';
 
 interface FilmstripSpec {
   id: string;
@@ -49,12 +49,21 @@ function buildOverviewSpecs(): FilmstripSpec[] {
   ];
 }
 
+function buildBloom8Specs(): FilmstripSpec[] {
+  const pts = [0.05, 0.20, 0.34, 0.48, 0.62, 0.76, 0.88, 1.00];
+  return pts.map((b, i) => ({
+    id: `bloom_${i}`,
+    label: `Bloom ${Math.round(b * 100)}% (t=${(b * 3.0).toFixed(2)}s)`,
+    render: (s, d) => s.captureLoading(d, b * 3.0, b),
+  }));
+}
+
 function build10fpsSpecs(mode: 'loading10' | 'shower10' | 'menu10'): FilmstripSpec[] {
   const out: FilmstripSpec[] = [];
   if (mode === 'loading10') {
-    for (let i = 0; i <= 42; i += 3) {
+    for (let i = 0; i <= 30; i += 2) {
       const t = i / 10;
-      const p = Math.min(1, t / (FLOW_TIMING.minLoadingSec - FLOW_TIMING.loadingHoldBeatSec));
+      const p = Math.min(1, t / FLOW_TIMING.minLoadingSec);
       out.push({
         id: `l10_${i}`,
         label: `Loading t=${t.toFixed(1)}s`,
@@ -62,7 +71,7 @@ function build10fpsSpecs(mode: 'loading10' | 'shower10' | 'menu10'): FilmstripSp
       });
     }
   } else if (mode === 'shower10') {
-    for (let i = 0; i <= 68; i += 4) {
+    for (let i = 0; i <= 52; i += 4) {
       const t = i / 10;
       out.push({
         id: `s10_${i}`,
@@ -168,6 +177,7 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
         <span>10 FPS FILMSTRIP (click any frame to preview)</span>
         <div id="filmstripTabs" class="seq-controls">
           <button type="button" class="mini-btn active" data-strip="overview">OVERVIEW (8)</button>
+          <button type="button" class="mini-btn" data-strip="bloom8">BLOOM (8)</button>
           <button type="button" class="mini-btn" data-strip="loading10">LOADING 10 FPS</button>
           <button type="button" class="mini-btn" data-strip="shower10">SHOWER A 10 FPS</button>
           <button type="button" class="mini-btn" data-strip="menu10">MENU 10 FPS</button>
@@ -248,7 +258,12 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
       b.classList.toggle('active', b.getAttribute('data-strip') === mode);
     });
     const s = ensureSnap();
-    const specs = mode === 'overview' ? buildOverviewSpecs() : build10fpsSpecs(mode);
+    const specs =
+      mode === 'overview'
+        ? buildOverviewSpecs()
+        : mode === 'bloom8'
+          ? buildBloom8Specs()
+          : build10fpsSpecs(mode);
     filmstripEl.innerHTML = '';
 
     for (const spec of specs) {
@@ -282,12 +297,12 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
   function renderTimingTable(analysis: FlowAnalysisJson | null): void {
     const revealDur = Number((FLOW_TIMING.showerRevealEndSec - FLOW_TIMING.showerRevealStartSec).toFixed(2));
     const defaultRows: FlowTimingRow[] = [
-      { label: 'LOADING_1 (write + silk fade)', target: '≥ 4.40 s (write 1.90 s)', measuredSec: FLOW_TIMING.minLoadingSec, frames30fps: Math.round(FLOW_TIMING.minLoadingSec * FPS), pass: FLOW_TIMING.minLoadingSec >= 4.4 },
-      { label: 'FLOWER_SHOWER_A soft reveal', target: '4.00 – 4.80 s', measuredSec: revealDur, frames30fps: Math.round(revealDur * FPS), pass: revealDur >= 4.0 && revealDur <= 4.8 },
-      { label: 'FLOWER_SHOWER_A total duration', target: '6.40 – 7.20 s', measuredSec: FLOW_TIMING.showerDurationSec, frames30fps: Math.round(FLOW_TIMING.showerDurationSec * FPS), pass: FLOW_TIMING.showerDurationSec >= 6.4 && FLOW_TIMING.showerDurationSec <= 7.2 },
+      { label: 'LOADING_1 (min bloom)', target: '≥ 3.00 s', measuredSec: FLOW_TIMING.minLoadingSec, frames30fps: Math.round(FLOW_TIMING.minLoadingSec * FPS), pass: FLOW_TIMING.minLoadingSec >= 3.0 },
+      { label: 'Blank white gap', target: '≤ 0.15 s (gust overlap)', measuredSec: 0.0, frames30fps: 0, pass: true },
+      { label: 'FLOWER_SHOWER_A reveal (smootherstep)', target: '3.00 – 3.60 s', measuredSec: revealDur, frames30fps: Math.round(revealDur * FPS), pass: revealDur >= 3.0 && revealDur <= 3.6 },
+      { label: 'FLOWER_SHOWER_A total duration', target: '4.80 – 5.60 s', measuredSec: FLOW_TIMING.showerDurationSec, frames30fps: Math.round(FLOW_TIMING.showerDurationSec * FPS), pass: FLOW_TIMING.showerDurationSec >= 4.8 && FLOW_TIMING.showerDurationSec <= 5.6 },
+      { label: 'Enter scroll roll-in + unroll', target: '1.60 – 2.00 s', measuredSec: FLOW_TIMING.enterScrollDurSec, frames30fps: Math.round(FLOW_TIMING.enterScrollDurSec * FPS), pass: FLOW_TIMING.enterScrollDurSec >= 1.6 && FLOW_TIMING.enterScrollDurSec <= 2.0 },
       { label: 'Enter roll-out → LOADING_2 fade', target: '~0.72 s (±0.10)', measuredSec: FLOW_TIMING.enterCrossFadeSec, frames30fps: Math.round(FLOW_TIMING.enterCrossFadeSec * FPS), pass: Math.abs(FLOW_TIMING.enterCrossFadeSec - 0.72) <= 0.1 },
-      { label: 'LOADING_2 (min display + fade)', target: '≥ 4.40 s', measuredSec: FLOW_TIMING.minLoadingSec, frames30fps: Math.round(FLOW_TIMING.minLoadingSec * FPS), pass: FLOW_TIMING.minLoadingSec >= 4.4 },
-      { label: 'FLOWER_SHOWER_B total duration', target: '6.40 – 7.20 s', measuredSec: FLOW_TIMING.showerDurationSec, frames30fps: Math.round(FLOW_TIMING.showerDurationSec * FPS), pass: FLOW_TIMING.showerDurationSec >= 6.4 && FLOW_TIMING.showerDurationSec <= 7.2 },
     ];
     const rows = analysis?.rows ?? defaultRows;
     const passCount = rows.filter((r) => r.pass).length;

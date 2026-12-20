@@ -208,12 +208,24 @@
     <div id="menuUi">
       <div id="menuLogoSlot" class="menu-slot-hidden" aria-hidden="true"></div>
       <div id="menuSecondaryActionsSlot" class="menu-slot-hidden" aria-hidden="true"></div>
+      <canvas id="enterScrollCanvas" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:13;display:none;"></canvas>
       <button id="enterTag" class="enter-tag" type="button" aria-label="Enter FLOWERS" disabled>
         enter
       </button>
     </div>
 
     <canvas id="flowOverlayCanvas" aria-hidden="true"></canvas>
+
+    <div id="perfOverlay" class="hidden" style="position:fixed;top:10px;right:10px;z-index:35;background:rgba(30,39,44,0.88);color:#f4f3e6;border:2px solid #ecd45b;padding:6px 9px;font-size:10px;line-height:1.45;pointer-events:none;white-space:pre;"></div>
+
+    <div id="watchdogModal" class="webgl-fallback hidden" role="alert">
+      <div class="fallback-card">
+        <h2>Taking longer than expected…</h2>
+        <p>Loading exceeded 25 s. Switch to Lite mode or review the log below.</p>
+        <pre id="watchdogLog" style="max-height:120px;overflow:auto;background:#e9efe6;border:2px solid #283136;padding:6px;font-size:10px;white-space:pre-wrap;"></pre>
+        <button id="liteModeBtn" class="hud-chip accent" type="button" style="margin-top:8px;">Lite mode</button>
+      </div>
+    </div>
 
     <div id="gameplayHud" class="gameplay-hud hidden">
       <span class="hud-chip">Wildflower Meadow</span>

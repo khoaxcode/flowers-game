@@ -287,6 +287,7 @@ export function buildVistaButterflies(
   planetRadius: number,
   planetCenter: THREE.Vector3,
   isMobile = false,
+  countOverride?: number,
 ): VistaButterfliesHandle {
   const group = new THREE.Group();
   const atlas = buildWingAtlasTexture();
@@ -321,7 +322,7 @@ export function buildVistaButterflies(
   const shadowGeo = new THREE.PlaneGeometry(0.18, 0.14);
   shadowGeo.rotateX(-Math.PI * 0.5);
 
-  const count = isMobile ? 3 : 5;
+  const count = countOverride ?? (isMobile ? 3 : 5);
   const wingGeos = [0, 1, 2, 3].map((idx) => createBentWingGeometry(idx));
   const rigs: ButterflyRig[] = [];
 
@@ -378,8 +379,17 @@ export function buildVistaButterflies(
     shadowMesh.userData.noShadowCast = true;
     group.add(shadowMesh);
 
+    // Place first 3 butterflies in foreground-mid meadow so >= 3 read >= 40 px wide at MENU camera!
+    const fgCenters: Array<[number, number, number]> = [
+      [-1.35, 1.05, 1.55], // pale yellow w/ orange dot
+      [0.65, 1.22, 1.85],  // monarch orange w/ white dots
+      [-0.25, 1.38, 1.35], // meadow blue
+    ];
     const anchor = flowerAnchors[i % Math.max(1, flowerAnchors.length)] ?? new THREE.Vector3(0, 0.7, -1);
-    const startCenter = anchor.clone().add(new THREE.Vector3((i - 2) * 0.5, 0.55 + (i % 2) * 0.25, 0.25));
+    const startCenter =
+      i < fgCenters.length
+        ? new THREE.Vector3(fgCenters[i][0], fgCenters[i][1], fgCenters[i][2])
+        : anchor.clone().add(new THREE.Vector3((i - 2) * 0.5, 0.55 + (i % 2) * 0.25, 0.25));
     rigs.push({
       group: bg,
       wingL,
@@ -453,7 +463,7 @@ export function buildVistaButterflies(
       for (let i = 0; i < rigs.length; i++) {
         const r = rigs[i];
         r.group.visible = true;
-        r.group.scale.setScalar(1.0);
+        r.group.scale.setScalar(i < 3 ? 1.28 : 1.05);
 
         // Deterministic smooth state timeline (no random jitter, works for golden & 10 fps filmstrip!)
         const cycleDur = 11.5 + i * 1.4;

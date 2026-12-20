@@ -130,7 +130,7 @@ function captureShot(def: GoldenShotDef, dstCanvas: HTMLCanvasElement): { rock: 
     return { rock: z, masonry: z };
   }
   if (def.kind === 'shower_mid') {
-    ensureFlowSnap().captureShower(dstCanvas, 'A', 2.35, 2026, 1.8, 1.0);
+    ensureFlowSnap().captureShower(dstCanvas, 'A', 1.75, 2026, 1.5, 1.0);
     return { rock: z, masonry: z };
   }
   if (def.kind === 'closeup_water') {

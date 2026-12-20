@@ -150,8 +150,8 @@ export interface VistaPetalsHandle {
  * Gently arched 3D teardrop petals, tiny leaves & pollen dots tumbling smoothly around 2 axes
  * (zero flat rectangles, zero per-frame allocations).
  */
-export function buildVistaPetals(isMobile = false): VistaPetalsHandle {
-  const count = isMobile ? 22 : 36;
+export function buildVistaPetals(isMobile = false, countOverride?: number): VistaPetalsHandle {
+  const count = countOverride ?? (isMobile ? 22 : 36);
   const atlas = buildPetalAtlas();
 
   // Gently arched 2x2 petal surface (NOT a flat rectangle!)

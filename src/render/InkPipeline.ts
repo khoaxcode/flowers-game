@@ -10,6 +10,48 @@ import {
   type SharedShadowUniforms,
 } from './CutPaperMaterial';
 
+export interface PipelinePerfStats {
+  drawCalls: number;
+  triangles: number;
+  estVramMB: number;
+  backingW: number;
+  backingH: number;
+}
+
+const LOW_INK_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uColorTex;
+uniform sampler2D uDepthTex;
+uniform vec2 uResolution;
+uniform float uNear;
+uniform float uFar;
+uniform vec3 uInkPrimary;
+in vec2 vUv;
+out vec4 fragColor;
+
+float linDepth(float d) {
+  float z = d * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / max(0.001, (uFar + uNear - z * (uFar - uNear)));
+}
+
+vec3 linToSrgb(vec3 c) {
+  vec3 lo = c * 12.92;
+  vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+  return mix(lo, hi, step(vec3(0.0031308), c));
+}
+
+void main() {
+  vec3 col = texture(uColorTex, vUv).rgb;
+  vec2 px = 1.0 / max(vec2(1.0), uResolution);
+  float d0 = linDepth(texture(uDepthTex, vUv).r);
+  float dx = abs(linDepth(texture(uDepthTex, vUv + vec2(px.x, 0.0)).r) - d0);
+  float dy = abs(linDepth(texture(uDepthTex, vUv + vec2(0.0, px.y)).r) - d0);
+  float edge = smoothstep(0.32, 0.58, (dx + dy) / max(0.6, d0 * 0.14));
+  vec3 srgb = linToSrgb(col);
+  fragColor = vec4(mix(srgb, uInkPrimary, edge * 0.85), 1.0);
+}
+`;
+
 export interface LiveObjectMasks {
   rock: Uint8Array;
   masonry: Uint8Array;
@@ -100,6 +142,10 @@ export class InkPipeline {
   private readonly postScene: THREE.Scene;
   private readonly postCam: THREE.OrthographicCamera;
   private readonly postMat: THREE.ShaderMaterial;
+  private readonly postQuad: THREE.Mesh;
+  private readonly lowInkMat: THREE.ShaderMaterial;
+  private lowTierMode = false;
+  private resScale = 1.0;
 
   private pixelWidth = 800;
   private pixelHeight = 500;
@@ -206,7 +252,24 @@ export class InkPipeline {
     });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat);
     quad.frustumCulled = false;
+    this.postQuad = quad;
     this.postScene.add(quad);
+
+    this.lowInkMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: INK_POST_VERT,
+      fragmentShader: LOW_INK_FRAG,
+      depthWrite: false,
+      depthTest: false,
+      uniforms: {
+        uColorTex: { value: this.mrtTarget.textures[0] },
+        uDepthTex: { value: this.mrtTarget.depthTexture },
+        uResolution: { value: new THREE.Vector2(this.pixelWidth, this.pixelHeight) },
+        uNear: { value: 0.2 },
+        uFar: { value: 140 },
+        uInkPrimary: { value: new THREE.Color(PALETTE.inkPrimary) },
+      },
+    });
 
     this.applyParams(initialParams);
   }
@@ -238,8 +301,8 @@ export class InkPipeline {
     this.cssHeight = h;
     this.renderer.setSize(w, h, false);
 
-    const backingW = Math.max(1, Math.round(w * this.dpr));
-    const backingH = Math.max(1, Math.round(h * this.dpr));
+    const backingW = Math.max(1, Math.round(w * this.dpr * this.resScale));
+    const backingH = Math.max(1, Math.round(h * this.dpr * this.resScale));
     if (backingW === this.pixelWidth && backingH === this.pixelHeight) return;
 
     this.pixelWidth = backingW;
@@ -254,6 +317,37 @@ export class InkPipeline {
     this.postMat.uniforms.uMetaTex.value = this.mrtTarget.textures[2];
     this.postMat.uniforms.uDepthTex.value = this.mrtTarget.depthTexture;
     this.postMat.uniforms.uResolution.value.set(backingW, backingH);
+    this.lowInkMat.uniforms.uColorTex.value = this.mrtTarget.textures[0];
+    this.lowInkMat.uniforms.uDepthTex.value = this.mrtTarget.depthTexture;
+    this.lowInkMat.uniforms.uResolution.value.set(backingW, backingH);
+  }
+
+  public setLowTierMode(enabled: boolean): void {
+    this.lowTierMode = enabled;
+    this.postQuad.material = enabled ? this.lowInkMat : this.postMat;
+  }
+
+  public setResolutionScale(scale: number): void {
+    const next = Math.max(0.55, Math.min(1.0, scale));
+    if (Math.abs(next - this.resScale) < 0.01) return;
+    this.resScale = next;
+    this.setSize(this.cssWidth, this.cssHeight);
+  }
+
+  public getPerfStats(): PipelinePerfStats {
+    const info = this.renderer.info;
+    // Rough VRAM estimate: shadow map (2048²×4B ≈ 16MB) + 3×MRT + depth + renderer textures/geos
+    const mrtMB = (this.pixelWidth * this.pixelHeight * 16) / (1024 * 1024);
+    const shadowMB = this.lowTierMode ? 0 : (this.shadowSize * this.shadowSize * 4) / (1024 * 1024);
+    const texEstMB = info.memory.textures * 1.4;
+    const geoEstMB = info.memory.geometries * 0.12;
+    return {
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      estVramMB: Number((mrtMB + shadowMB + texEstMB + geoEstMB).toFixed(1)),
+      backingW: this.pixelWidth,
+      backingH: this.pixelHeight,
+    };
   }
 
   public setShadowFocus(x: number, y: number, z: number): void {
@@ -380,50 +474,54 @@ export class InkPipeline {
     this.skyMat.uniforms.uTime.value = time;
     this.postMat.uniforms.uNear.value = camera.near;
     this.postMat.uniforms.uFar.value = camera.far;
+    this.lowInkMat.uniforms.uNear.value = camera.near;
+    this.lowInkMat.uniforms.uFar.value = camera.far;
 
-    // Snap directional shadow camera onto focus to keep hard cut-paper shadow edges stable
-    const sunDir = this.shared.uSunDir.value;
-    this.shadowCam.position.copy(this.shadowFocus).addScaledVector(sunDir, 24);
-    this.shadowCam.lookAt(this.shadowFocus);
-    this.shadowCam.updateMatrixWorld(true);
-    this.shadowCam.updateProjectionMatrix();
+    if (!this.lowTierMode) {
+      // Snap directional shadow camera onto focus to keep hard cut-paper shadow edges stable
+      const sunDir = this.shared.uSunDir.value;
+      this.shadowCam.position.copy(this.shadowFocus).addScaledVector(sunDir, 24);
+      this.shadowCam.lookAt(this.shadowFocus);
+      this.shadowCam.updateMatrixWorld(true);
+      this.shadowCam.updateProjectionMatrix();
 
-    this.shadowViewProj.multiplyMatrices(
-      this.shadowCam.projectionMatrix,
-      this.shadowCam.matrixWorldInverse,
-    );
-    this.shared.uShadowMatrix.value.copy(this.shadowViewProj);
+      this.shadowViewProj.multiplyMatrices(
+        this.shadowCam.projectionMatrix,
+        this.shadowCam.matrixWorldInverse,
+      );
+      this.shared.uShadowMatrix.value.copy(this.shadowViewProj);
 
-    // Pass 1: Per-mesh shadow depth map (supports alpha-tested scalloped foliage shadows!)
-    const swappedMeshes = this.swappedMeshes;
-    const hiddenMeshes = this.hiddenMeshes;
-    swappedMeshes.length = 0;
-    hiddenMeshes.length = 0;
-    const visitForShadow = (obj: THREE.Object3D): void => {
-      if (!obj.visible) return;
-      if ((obj as THREE.Mesh).isMesh) {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.userData.noShadowCast === true) {
-          mesh.visible = false;
-          hiddenMeshes.push(mesh);
-          return;
+      // Pass 1: Per-mesh shadow depth map (supports alpha-tested scalloped foliage shadows!)
+      const swappedMeshes = this.swappedMeshes;
+      const hiddenMeshes = this.hiddenMeshes;
+      swappedMeshes.length = 0;
+      hiddenMeshes.length = 0;
+      const visitForShadow = (obj: THREE.Object3D): void => {
+        if (!obj.visible) return;
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.userData.noShadowCast === true) {
+            mesh.visible = false;
+            hiddenMeshes.push(mesh);
+            return;
+          }
+          swappedMeshes.push({ mesh, prev: mesh.material });
+          const customShadow = mesh.userData.shadowMaterial as THREE.Material | undefined;
+          mesh.material = customShadow ?? this.shadowDepthMat;
         }
-        swappedMeshes.push({ mesh, prev: mesh.material });
-        const customShadow = mesh.userData.shadowMaterial as THREE.Material | undefined;
-        mesh.material = customShadow ?? this.shadowDepthMat;
-      }
-      for (let i = 0; i < obj.children.length; i++) visitForShadow(obj.children[i]);
-    };
-    visitForShadow(worldScene);
+        for (let i = 0; i < obj.children.length; i++) visitForShadow(obj.children[i]);
+      };
+      visitForShadow(worldScene);
 
-    this.renderer.setRenderTarget(this.shadowTarget);
-    this.renderer.clear(true, true, false);
-    this.renderer.render(worldScene, this.shadowCam);
+      this.renderer.setRenderTarget(this.shadowTarget);
+      this.renderer.clear(true, true, false);
+      this.renderer.render(worldScene, this.shadowCam);
 
-    for (let i = 0; i < swappedMeshes.length; i++) swappedMeshes[i].mesh.material = swappedMeshes[i].prev;
-    for (let i = 0; i < hiddenMeshes.length; i++) hiddenMeshes[i].visible = true;
-    swappedMeshes.length = 0;
-    hiddenMeshes.length = 0;
+      for (let i = 0; i < swappedMeshes.length; i++) swappedMeshes[i].mesh.material = swappedMeshes[i].prev;
+      for (let i = 0; i < hiddenMeshes.length; i++) hiddenMeshes[i].visible = true;
+      swappedMeshes.length = 0;
+      hiddenMeshes.length = 0;
+    }
 
     // Pass 2: MRT G-buffer (sky/backdrop first with no depth write, then world)
     this.renderer.setRenderTarget(this.mrtTarget);
@@ -603,6 +701,7 @@ export class InkPipeline {
     this.shadowDepthMat.dispose();
     this.skyMat.dispose();
     this.postMat.dispose();
+    this.lowInkMat.dispose();
     this.renderer.dispose();
   }
 }

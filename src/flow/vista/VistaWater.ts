@@ -200,17 +200,21 @@ void main() {
     col = mix(col, uFoam, obsRings * 0.65 * distFade);
   }
 
-  // 8) Thin dark-teal flow-aligned ripple strokes that appear & fade smoothly
-  vec2 rc = floor(vec2(x * 5.6, flow * 1.15));
-  vec2 rf = fract(vec2(x * 5.6, flow * 1.15));
+  // 8) Shorter, curved, broken dark-teal ripple strokes of varying length & width
+  vec2 rc = floor(vec2(x * 7.2, flow * 1.45));
+  vec2 rf = fract(vec2(x * 7.2, flow * 1.45));
   float rPick = gxHash21(rc + vec2(3.1, 8.7));
-  float rLife = sin(uTime * (1.2 + rPick * 1.4) + rPick * 19.0) * 0.5 + 0.5;
+  float rLife = sin(uTime * (1.1 + rPick * 1.5) + rPick * 19.0) * 0.5 + 0.5;
   float rLine = 0.0;
-  if (rPick > 0.52 && edgeDist > 0.07 && rLife > 0.38) {
-    float xCenter = 0.25 + gxHash21(rc + 2.3) * 0.50;
-    float halfLen = 0.20 + gxHash21(rc + 6.1) * 0.16;
-    if (abs(rf.x - xCenter) < 0.042 && abs(rf.y - 0.5) < halfLen) {
-      rLine = smoothstep(0.38, 0.72, rLife) * (0.55 + 0.45 * distFade);
+  if (rPick > 0.56 && edgeDist > 0.07 && rLife > 0.34) {
+    float xBase = 0.22 + gxHash21(rc + 2.3) * 0.56;
+    float curveAmp = (gxHash21(rc + 4.9) - 0.5) * 0.32;
+    float xCurve = xBase + sin(rf.y * 3.14159) * curveAmp;
+    float halfLen = 0.11 + gxHash21(rc + 6.1) * 0.14;
+    float halfW = 0.024 + gxHash21(rc + 1.7) * 0.028;
+    float breakCut = step(0.28, gxHash21(rc + vec2(floor(rf.y * 3.0), 5.2)));
+    if (abs(rf.x - xCurve) < halfW && abs(rf.y - 0.5) < halfLen && breakCut > 0.5) {
+      rLine = smoothstep(0.34, 0.72, rLife) * (0.50 + 0.50 * distFade);
     }
   }
   // Thin crisp dark-teal shoreline ink edge

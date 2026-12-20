@@ -56,10 +56,11 @@ void main() {
   d = smin(d, length(p - vec2(-0.14, 0.32 + drift * 0.3)) - 0.34, 0.18);
   d = smin(d, length(p - vec2(0.18, -0.28)) - 0.32, 0.18);
 
-  // Subtle jagged cut-paper noise along silhouette + erosion dissolve in final 35%
-  float nEdge = gxFbm2(p * 3.4 + vec2(uSeed * 4.3, uSeed * 1.9 + uLife * 0.8));
-  float erode = smoothstep(0.62, 0.98, uLife);
-  float sdf = d + (nEdge - 0.5) * 0.16 + erode * 0.78;
+  // Jagged multi-frequency cut-paper erosion along outer puff edges + dissolve in final 38%
+  float nEdge = gxFbm2(p * 3.6 + vec2(uSeed * 4.3, uSeed * 1.9 + uLife * 0.8));
+  float nJag = gxNoise2(p * 9.5 + vec2(uSeed * 2.7, uLife * 1.4)) - 0.5;
+  float erode = smoothstep(0.56, 0.98, uLife);
+  float sdf = d + (nEdge - 0.5) * 0.20 + nJag * (0.09 + erode * 0.16) + erode * 0.76;
 
   // Irregular dissolving holes during final stage (NO alpha blending!)
   if (erode > 0.02) {
