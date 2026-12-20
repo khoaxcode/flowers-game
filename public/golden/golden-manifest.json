@@ -1,0 +1,174 @@
+{
+  "version": "1.0",
+  "tag": "style-lock-v1",
+  "recordedAt": "2026-12-20T11:46:18.083Z",
+  "width": 800,
+  "height": 500,
+  "shots": {
+    "forest": {
+      "id": "forest",
+      "sceneId": "forest",
+      "title": "1. Forest Woodland",
+      "stats": {
+        "rockMaskPct": 6.2,
+        "masonryMaskPct": 0,
+        "meanLuma": 153.7,
+        "edgePct": 9.3
+      }
+    },
+    "meadow": {
+      "id": "meadow",
+      "sceneId": "meadow",
+      "title": "2. Wildflower Meadow",
+      "stats": {
+        "rockMaskPct": 4.4,
+        "masonryMaskPct": 0,
+        "meanLuma": 160.4,
+        "edgePct": 10.9
+      }
+    },
+    "rocks": {
+      "id": "rocks",
+      "sceneId": "stream_bank",
+      "title": "3. Planar Rocks & Stream",
+      "stats": {
+        "rockMaskPct": 30.2,
+        "masonryMaskPct": 0,
+        "meanLuma": 159.1,
+        "edgePct": 6.2
+      }
+    },
+    "wall": {
+      "id": "wall",
+      "sceneId": "stone_wall",
+      "title": "4. Dry-Stone Wall (Masonry)",
+      "stats": {
+        "rockMaskPct": 25.2,
+        "masonryMaskPct": 5.5,
+        "meanLuma": 162,
+        "edgePct": 8.8
+      }
+    },
+    "cottage": {
+      "id": "cottage",
+      "sceneId": "cottage_garden",
+      "title": "5. Cottage & Potted Plants",
+      "stats": {
+        "rockMaskPct": 4.5,
+        "masonryMaskPct": 1.3,
+        "meanLuma": 157.8,
+        "edgePct": 12.9
+      }
+    },
+    "orchard": {
+      "id": "orchard",
+      "sceneId": "orchard",
+      "title": "6. Hedgerow & Orchard",
+      "stats": {
+        "rockMaskPct": 4.8,
+        "masonryMaskPct": 0,
+        "meanLuma": 148.4,
+        "edgePct": 9.7
+      }
+    },
+    "flower_lab": {
+      "id": "flower_lab",
+      "sceneId": "flower_lab",
+      "title": "7. Flower Lab (14 Species)",
+      "stats": {
+        "rockMaskPct": 1.1,
+        "masonryMaskPct": 0,
+        "meanLuma": 158.3,
+        "edgePct": 12.5
+      }
+    },
+    "sky": {
+      "id": "sky",
+      "sceneId": "sky",
+      "title": "8. Sky & Horizon",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 172.6,
+        "edgePct": 7.7
+      }
+    },
+    "loading_screen": {
+      "id": "loading_screen",
+      "sceneId": "loading_screen",
+      "title": "9. Loading",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 253.2,
+        "edgePct": 1.2
+      }
+    },
+    "shower_mid": {
+      "id": "shower_mid",
+      "sceneId": "shower_mid",
+      "title": "10. Shower mid (seeded)",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 195.2,
+        "edgePct": 21.6
+      }
+    },
+    "menu_vista": {
+      "id": "menu_vista",
+      "sceneId": "menu_vista",
+      "title": "11. Menu vista",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 161.1,
+        "edgePct": 16
+      }
+    },
+    "closeup_water": {
+      "id": "closeup_water",
+      "sceneId": "closeup_water",
+      "title": "12. Closeup: Water & Ripples",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 147.7,
+        "edgePct": 18.8
+      }
+    },
+    "closeup_butterflies": {
+      "id": "closeup_butterflies",
+      "sceneId": "closeup_butterflies",
+      "title": "13. Closeup: Butterflies",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 133.9,
+        "edgePct": 19
+      }
+    },
+    "closeup_smoke": {
+      "id": "closeup_smoke",
+      "sceneId": "closeup_smoke",
+      "title": "14. Closeup: Chimney Smoke",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 178.7,
+        "edgePct": 4.3
+      }
+    },
+    "closeup_petals": {
+      "id": "closeup_petals",
+      "sceneId": "closeup_petals",
+      "title": "15. Closeup: Petals & Pollen",
+      "stats": {
+        "rockMaskPct": 0,
+        "masonryMaskPct": 0,
+        "meanLuma": 158.6,
+        "edgePct": 17.7
+      }
+    }
+  }
+}

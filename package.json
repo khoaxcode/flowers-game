@@ -1,0 +1,25 @@
+{
+  "name": "flowers-garden-planet",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "extract-frames": "node scripts/extract-frames.mjs",
+    "extract-loading-30fps": "node scripts/extract-loading-30fps.mjs",
+    "analyze-ref": "node scripts/analyze-reference.mjs"
+  },
+  "dependencies": {
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.175.0",
+    "ffmpeg-static": "^5.2.0",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FLOWERS — /compare (Reference vs Live Render)</title>
+    <link rel="stylesheet" href="/src/compare/compare.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand">
+        <span class="brand-tag">PHASE 1</span>
+        <span class="brand-title">FLOWERS /compare</span>
+      </div>
+
+      <div class="ctrl-group">
+        <button id="prevBtn" class="tile-btn" title="Previous preset ([)">◀</button>
+        <select id="refSelect" class="select-input" aria-label="Reference Frame"></select>
+        <button id="nextBtn" class="tile-btn" title="Next preset (])">▶</button>
+      </div>
+
+      <div class="ctrl-group mode-group" role="tablist" aria-label="Compare Mode">
+        <button data-mode="split" class="mode-btn active" role="tab">SPLIT</button>
+        <button data-mode="onion" class="mode-btn" role="tab">ONION</button>
+        <button data-mode="side" class="mode-btn" role="tab">SIDE</button>
+        <button data-mode="flow" class="mode-btn" role="tab">FLOW</button>
+      </div>
+
+      <div class="ctrl-group">
+        <select id="camSelect" class="select-input compact" aria-label="Scene / Camera Preset"></select>
+        <select id="debugSelect" class="select-input compact" aria-label="G-Buffer View">
+          <option value="0">VIEW: FINAL INK</option>
+          <option value="1">VIEW: ALBEDO</option>
+          <option value="2">VIEW: NORMALS</option>
+          <option value="3">VIEW: OBJ ID</option>
+          <option value="4">VIEW: INK MASK</option>
+        </select>
+        <button id="aspectBtn" class="toggle-btn active" title="Match reference aspect ratio">REF ASPECT</button>
+        <button id="gridBtn" class="toggle-btn" title="Toggle horizon, thirds &amp; tilt guide">GUIDES</button>
+        <button id="tuneBtn" class="toggle-btn" title="Toggle Style Lab tuning drawer (~)">TUNE (~)</button>
+        <button id="paletteBtn" class="toggle-btn active" title="Toggle Style Bible palette bar">PALETTE</button>
+        <button id="metricsBtn" class="toggle-btn" title="Toggle live 400x300 vegetation METRICS panel">METRICS</button>
+        <button id="rubricBtn" class="toggle-btn" title="Toggle Art Director 10-point rubric">RUBRIC</button>
+      </div>
+    </header>
+
+    <div id="scrubberBar" class="scrubber-bar hidden">
+      <span id="seqLabel" class="seq-label">VIDEO</span>
+      <input id="seqRange" type="range" min="1" max="100" value="1" />
+      <span id="seqReadout" class="seq-readout">f0001 · 0.0s</span>
+      <button id="playPauseSeqBtn" class="tile-btn small" title="Step back">−1</button>
+      <button id="stepFwdSeqBtn" class="tile-btn small" title="Step forward">+1</button>
+    </div>
+
+    <main class="workspace">
+      <div id="stageShell" class="stage-shell mode-split">
+        <div id="stage" class="stage">
+          <!-- Reference Image Layer -->
+          <div id="refPane" class="pane ref-pane">
+            <img id="refImg" alt="Reference frame" draggable="false" />
+            <span class="pane-badge ref-badge">REF · <span id="refBadgeName">ref_01</span></span>
+          </div>
+
+          <!-- Live WebGL2 Canvas Layer -->
+          <div id="livePane" class="pane live-pane">
+            <canvas id="liveCanvas"></canvas>
+            <span class="pane-badge live-badge">
+              LIVE · <span id="liveStats">WebGL2 MRT · 60 FPS</span>
+            </span>
+            <span class="preview-pill">Phase 1 — Style Lab (MRT Cut-Paper + Ink Pass)</span>
+          </div>
+
+          <!-- Optional Horizon / Thirds / Tilt Overlay -->
+          <svg id="guidesSvg" class="guides-svg hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <line x1="33.33" y1="0" x2="33.33" y2="100" class="guide-line" />
+            <line x1="66.66" y1="0" x2="66.66" y2="100" class="guide-line" />
+            <line x1="0" y1="33.33" x2="100" y2="33.33" class="guide-line" />
+            <line x1="0" y1="66.66" x2="100" y2="66.66" class="guide-line" />
+            <line x1="0" y1="50" x2="100" y2="50" class="guide-horizon" />
+            <line id="tiltGuideLine" x1="0" y1="50" x2="100" y2="50" class="guide-tilt" />
+          </svg>
+
+          <!-- Split Slider Handle -->
+          <div id="splitHandle" class="split-handle" role="slider" aria-label="Split position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+            <div class="split-line"></div>
+            <div class="split-knob">⇆</div>
+          </div>
+
+          <!-- Eyedropper Tooltip -->
+          <div id="eyedropper" class="eyedropper hidden">
+            <span id="eyeSwatch" class="eye-swatch"></span>
+            <span id="eyeText">#64c0bc</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 2B Custom Loading + Menu FLOW Panel -->
+      <section id="sequencePanel" class="sequence-panel hidden"></section>
+
+      <!-- Collapsible Style Lab Tuning Drawer (~) -->
+      <aside id="tuneDrawer" class="rubric-drawer hidden">
+        <div class="drawer-head tune-head">
+          <span>STYLE LAB TUNING</span>
+          <div class="metrics-head-btns">
+            <button id="exportStyleBtn" class="mini-btn" title="Export style-v1.json">EXPORT</button>
+            <button id="importStyleBtn" class="mini-btn" title="Import style JSON">IMPORT</button>
+            <button id="swayBtn" class="mini-btn">FREEZE</button>
+          </div>
+        </div>
+        <input id="importStyleInput" type="file" accept=".json,application/json" class="hidden" />
+        <div id="tuneList" class="rubric-list"></div>
+      </aside>
+
+      <!-- Collapsible Class-Masked 4-Crop METRICS Drawer -->
+      <aside id="metricsDrawer" class="rubric-drawer metrics-drawer hidden">
+        <div class="drawer-head metrics-head">
+          <span>CLASS METRICS (4× 240×180)</span>
+          <div class="metrics-head-btns">
+            <button id="cropBoxesBtn" class="mini-btn" title="Show auto-selected crop boxes on stage">BOXES</button>
+            <button id="recomputeBtn" class="mini-btn">RUN</button>
+          </div>
+        </div>
+        <div class="class-tabs">
+          <button data-mclass="foliage" class="class-tab active">FOLIAGE <i id="dotFoliage" class="tab-dot"></i></button>
+          <button data-mclass="ground" class="class-tab">GROUND <i id="dotGround" class="tab-dot"></i></button>
+          <button data-mclass="rock" class="class-tab">ROCKS <i id="dotRock" class="tab-dot"></i></button>
+          <button data-mclass="masonry" class="class-tab">MASONRY <i id="dotMasonry" class="tab-dot"></i></button>
+        </div>
+        <div id="metricsBody" class="rubric-list metrics-body">
+          <div class="metrics-status" id="metricsStatus">Click RUN or switch preset…</div>
+
+          <div class="metric-card">
+            <div class="metric-card-title">
+              <span id="activeClassTitle">FOLIAGE — PER 10K MASKED PX</span>
+              <button id="zoomAllBtn" class="mini-btn">1:1 ALL 4</button>
+            </div>
+            <table class="metric-table" id="classMetricTable"></table>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-card-title">
+              <span>INK-MARK SIZE HISTOGRAM</span>
+              <span id="histBadge" class="badge-fail">—</span>
+            </div>
+            <div id="histChart" class="hist-chart"></div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-card-title">
+              <span>PALETTE COVERAGE OVERLAP</span>
+              <span id="palBadge" class="badge-fail">—</span>
+            </div>
+            <div class="pal-row"><span>REF</span><div id="palRefBar" class="pal-bar"></div></div>
+            <div class="pal-row"><span>LIVE</span><div id="palLiveBar" class="pal-bar"></div></div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-card-title">
+              <span>AUTO-MATCHED 4 CROP PAIRS</span>
+              <span id="maskCovNote" class="cov-note"></span>
+            </div>
+            <div id="cropPairsGrid" class="crop-pairs-grid"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Collapsible Art Director Rubric Drawer -->
+      <aside id="rubricDrawer" class="rubric-drawer hidden">
+        <div class="drawer-head">
+          <span>ART DIRECTOR RUBRIC</span>
+          <span class="drawer-sub">PASS ≥ 8 / 10</span>
+        </div>
+        <div id="rubricList" class="rubric-list"></div>
+        <div class="tilt-ctrl">
+          <label for="tiltRange">Guide Tilt: <strong id="tiltVal">0°</strong></label>
+          <input id="tiltRange" type="range" min="-15" max="15" step="0.5" value="0" />
+        </div>
+      </aside>
+    </main>
+
+    <footer class="bottom-bar">
+      <div class="split-quick">
+        <button data-split="0" class="mini-btn">0%</button>
+        <button data-split="25" class="mini-btn">25%</button>
+        <button data-split="50" class="mini-btn">50%</button>
+        <button data-split="75" class="mini-btn">75%</button>
+        <button data-split="100" class="mini-btn">100%</button>
+        <span id="onionWrap" class="onion-wrap hidden">
+          <label for="onionRange">LIVE α <strong id="onionVal">50%</strong></label>
+          <input id="onionRange" type="range" min="0" max="100" value="50" />
+        </span>
+      </div>
+      <div id="refNote" class="ref-note">Hover over the reference to inspect exact #HEX &amp; HSV saturation.</div>
+      <div id="pixelReadout" class="pixel-readout">HEX — · S — · V —</div>
+    </footer>
+
+    <section id="paletteBar" class="palette-bar">
+      <div class="palette-title">STYLE_BIBLE PALETTE (click to copy)</div>
+      <div id="swatchRow" class="swatch-row"></div>
+    </section>
+
+    <!-- 100%-Zoom 4-Pair Class-Masked Crop Modal -->
+    <div id="cropModal" class="crop-modal hidden">
+      <div class="crop-modal-card wide">
+        <div class="crop-modal-head">
+          <span id="cropModalTitle">100% ZOOM — 4 AUTO-MATCHED CROP PAIRS</span>
+          <button id="closeCropModalBtn" class="mini-btn">CLOSE</button>
+        </div>
+        <div id="cropModalPairs" class="crop-modal-pairs"></div>
+        <div id="cropModalStats" class="crop-modal-stats"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/compare/compare.ts"></script>
+  </body>
+</html>

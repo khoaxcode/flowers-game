@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>FLOWERS</title>
+    <style>
+      :root {
+        --ink: #283136;
+        --enter-body: #ecd45b;
+        --enter-bevel: #b9883c;
+        --enter-text: #f4f1e0;
+        --bg-teal: #6dcabb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #ffffff;
+        font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, monospace;
+        touch-action: manipulation;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      #webglCanvas,
+      #flowOverlayCanvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #webglCanvas {
+        z-index: 1;
+      }
+      #flowOverlayCanvas {
+        z-index: 18;
+        pointer-events: none;
+      }
+      #menuUi {
+        position: fixed;
+        inset: 0;
+        z-index: 12;
+        pointer-events: none;
+        display: none;
+      }
+      /* Hidden placeholder slots for future logo & settings buttons */
+      .menu-slot-hidden {
+        display: none !important;
+      }
+      .enter-tag {
+        position: fixed;
+        left: 50%;
+        top: 84%;
+        transform: translate(-50%, -50%);
+        width: clamp(118px, 11.8vw, 204px);
+        height: clamp(44px, 7.2vh, 82px);
+        padding: 13px 0 0 0;
+        border: 3px solid var(--ink);
+        box-shadow: 5px 5px 0 var(--ink);
+        background: linear-gradient(
+          to bottom,
+          var(--enter-bevel) 0%,
+          var(--enter-bevel) 26%,
+          var(--enter-body) 26%,
+          var(--enter-body) 100%
+        );
+        color: var(--enter-text);
+        font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+        font-weight: 900;
+        font-size: clamp(20px, 3.2vh, 36px);
+        line-height: 1;
+        letter-spacing: 0.04em;
+        text-shadow: 2px 2px 0 rgba(40, 49, 54, 0.85);
+        cursor: pointer;
+        clip-path: polygon(2% 0%, 99% 2%, 100% 100%, 0% 98%);
+        transition: filter 0.12s ease;
+        will-change: transform, opacity;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        outline: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .enter-tag:focus-visible {
+        box-shadow: 0 0 0 4px #ffffff, 0 0 0 8px var(--ink);
+      }
+      .enter-tag::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 26%;
+        height: 2px;
+        background: rgba(40, 49, 54, 0.55);
+      }
+      .gameplay-hud {
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        z-index: 16;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .gameplay-hud.hidden,
+      .dev-flow-menu.hidden,
+      .webgl-fallback.hidden {
+        display: none;
+      }
+      .hud-chip {
+        background: #f8f8f8;
+        color: var(--ink);
+        border: 3px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-decoration: none;
+        cursor: pointer;
+        font-family: inherit;
+      }
+      .hud-chip.accent {
+        background: var(--enter-body);
+      }
+      .hud-chip:hover {
+        transform: translate(1px, 1px);
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+      .dev-flow-menu {
+        position: fixed;
+        bottom: 12px;
+        left: 12px;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+        background: rgba(248, 248, 248, 0.96);
+        border: 3px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 6px 8px;
+      }
+      .dev-state-btn {
+        background: #e9efe6;
+        color: var(--ink);
+        border: 2px solid var(--ink);
+        padding: 3px 7px;
+        font-family: inherit;
+        font-size: 10px;
+        font-weight: 900;
+        cursor: pointer;
+      }
+      .dev-state-btn.active {
+        background: var(--enter-body);
+      }
+      .dev-readout {
+        font-size: 10px;
+        font-weight: 800;
+        padding-left: 6px;
+        color: var(--ink);
+      }
+      .webgl-fallback {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: var(--bg-teal);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      .fallback-card {
+        max-width: 440px;
+        background: #f8f8f8;
+        border: 3px solid var(--ink);
+        box-shadow: 6px 6px 0 var(--ink);
+        padding: 24px;
+        color: var(--ink);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .enter-tag {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loadingSrStatus" role="status" aria-live="polite" class="sr-only">Loading</div>
+    <canvas id="webglCanvas" aria-label="FLOWERS countryside garden vista"></canvas>
+
+    <div id="menuUi">
+      <div id="menuLogoSlot" class="menu-slot-hidden" aria-hidden="true"></div>
+      <div id="menuSecondaryActionsSlot" class="menu-slot-hidden" aria-hidden="true"></div>
+      <button id="enterTag" class="enter-tag" type="button" aria-label="Enter FLOWERS" disabled>
+        enter
+      </button>
+    </div>
+
+    <canvas id="flowOverlayCanvas" aria-hidden="true"></canvas>
+
+    <div id="gameplayHud" class="gameplay-hud hidden">
+      <span class="hud-chip">Wildflower Meadow</span>
+      <button id="backToMenuBtn" class="hud-chip accent" type="button">Menu</button>
+      <a class="hud-chip" href="/compare?mode=flow">/compare?mode=flow</a>
+      <a class="hud-chip" href="/golden">/golden</a>
+    </div>
+
+    <div id="devFlowMenu" class="dev-flow-menu hidden" aria-label="Dev flow state menu"></div>
+
+    <div id="webglFallback" class="webgl-fallback hidden" role="alert">
+      <div class="fallback-card">
+        <h2>FLOWERS needs WebGL2</h2>
+        <p>
+          Your browser or device could not start WebGL2 graphics. Please enable hardware acceleration
+          or try a recent version of Chrome, Edge, Firefox, or Safari.
+        </p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

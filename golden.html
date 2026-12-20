@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FLOWERS — /golden (Style Regression Lock v1.0)</title>
+    <link rel="stylesheet" href="/src/golden/golden.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand">
+        <span class="brand-tag">STYLE LOCK v1.0</span>
+        <span class="brand-title">FLOWERS /golden</span>
+        <span id="summaryPill" class="summary-pill">Initializing…</span>
+      </div>
+
+      <div class="ctrl-group mode-group" role="tablist" aria-label="View Mode">
+        <button data-gmode="split" class="mode-btn active" role="tab">SPLIT</button>
+        <button data-gmode="golden" class="mode-btn" role="tab">GOLDEN</button>
+        <button data-gmode="live" class="mode-btn" role="tab">LIVE</button>
+        <button data-gmode="diff" class="mode-btn" role="tab">DIFF</button>
+      </div>
+
+      <div class="ctrl-group">
+        <button id="runAllBtn" class="toggle-btn active">RUN ALL 15</button>
+        <button id="recordBtn" class="toggle-btn warn">RECORD BASELINES</button>
+        <button id="exportReportBtn" class="mini-btn">EXPORT JSON</button>
+        <a href="/compare" class="mini-btn link-btn">/compare</a>
+      </div>
+    </header>
+
+    <div class="status-strip">
+      <span id="statusLine">Deterministic t=0 · 800×500 · sway paused · diff threshold ≤ 0.5% (channel Δ &gt; 8)</span>
+      <span id="manifestMeta">Baseline: checking…</span>
+    </div>
+
+    <main class="grid-wrap">
+      <div id="shotsGrid" class="shots-grid"></div>
+    </main>
+
+    <!-- Hidden deterministic capture canvases -->
+    <canvas id="captureCanvas" width="800" height="500" class="hidden-canvas"></canvas>
+    <canvas id="titleCaptureCanvas" width="800" height="500" class="hidden-canvas"></canvas>
+
+    <!-- Full-size side-by-side & diff inspection modal -->
+    <div id="inspectModal" class="inspect-modal hidden">
+      <div class="inspect-card">
+        <div class="inspect-head">
+          <span id="inspectTitle">SHOT INSPECTION</span>
+          <button id="closeInspectBtn" class="mini-btn">CLOSE</button>
+        </div>
+        <div class="inspect-grid">
+          <div class="inspect-pane">
+            <div class="inspect-lbl">GOLDEN BASELINE</div>
+            <canvas id="modalGolden" width="800" height="500"></canvas>
+          </div>
+          <div class="inspect-pane">
+            <div class="inspect-lbl">LIVE RENDER (t=0)</div>
+            <canvas id="modalLive" width="800" height="500"></canvas>
+          </div>
+          <div class="inspect-pane full">
+            <div class="inspect-lbl">PIXEL DIFF HEATMAP (changed pixels highlighted magenta/amber)</div>
+            <canvas id="modalDiff" width="800" height="500"></canvas>
+          </div>
+        </div>
+        <div id="inspectStats" class="inspect-stats"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/golden/golden.ts"></script>
+  </body>
+</html>
