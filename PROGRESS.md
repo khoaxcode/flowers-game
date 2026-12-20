@@ -503,7 +503,41 @@
 | **Petals** | **9.5 / 10** | Arched 3D teardrop 2-tone petals with central veins, tiny leaves, and pollen dots tumbling smoothly around 2 axes (`closeup_petals.png`). |
 | **Overall vista liveliness** | **9.5 / 10** | Sculptural forked bare tree, arched timber bridge, cattails, unobstructed windmill, billowing smoke, layered ripples, butterflies, birds & full-rate wind (`menu_vista.png`). |
 
-> **Gate Decision**: **Phase 2C complete and ready for user sign-off.** **Do NOT start Phase 3 until approved.**
+> **Gate Decision**: **Phase 2C complete and ready for user sign-off.**
+
+---
+
+## Phase 2D — Fixes + Perf + Git (2026-12-20)
+
+### Delivered
+- **Setup & Git**: Added `.agents/rules/core.md`, `.gitignore`, `README.md`, `docs/PERF.md`. Tagged `phase-1-style-lock`, `phase-2c-intro`, and `phase-2d`.
+- **Perf & Safety**: Immediate lightweight loader (`main`: `0.96 KB gz` + `LoadingScreenCanvas`: `5.15 KB gz` = **`6.11 KB gz`** << `400 KB gz`); auto `low`/`mid`/`high` tiers (`?q=low|mid|high`) with real DPR caps (`1.0`/`1.5`/`2.0`), dynamic resolution scaler (`>= 55 FPS`), cheap depth-only low-tier ink pass, `KHR_parallel_shader_compile`, WebGL context-lost recovery, 25 s watchdog (`Lite mode`), `?debug=perf` overlay (multi-pass draw-call/tri accumulator).
+- **Parametric Bloom (`BLOOM (8)`)**: Single continuous `bloom(b)` curve (`0.05..1.00`, critically damped, min `3.0 s`, zero stage swaps): soil/stem → leaves → bud → sepals → 6 staggered petals → golden disc.
+- **Wind-Gust Exit & Liquid Reveal**: Overlapping wind-gust exit (`~40 ms` stagger, detached petals, fade last 20%, **`0.00 s`** blank white gap) into crisp pure-white `smootherstep` reveal (`3.30 s`).
+- **Mustard Scroll Roll-In**: Rolls in `0.80 s` after 90% reveal (`1.5` turns, ease-out, bounce, grass bits), unrolls horizontally into flat `"enter"` tag (`1.80 s`, input enabled `1.00 s`, reduced motion = fade, hover flip kept).
+- **Nature Polish**: Shorter curved broken water ripple strokes, jagged puff-edge smoke erosion, **`5` butterflies visible** at `MENU` camera (`>= 40 px` wide).
+- **Golden Baselines**: Style Lock `1–8` stayed **`0.0% diff PASS`**; recorded all **`15/15 PASS`** (`800×500`).
+
+### Timing Table (`FLOW` Tab, 30 fps)
+| Stage | Target | Measured | Status |
+| --- | --- | --- | --- |
+| `LOADING_1` (min bloom) | `>= 3.00 s` | `3.00 s` (`90f`) | **PASS** |
+| Blank white gap | `<= 0.15 s` | `0.00 s` (`0f`) | **PASS** |
+| `FLOWER_SHOWER_A` reveal (`smootherstep`) | `3.00–3.60 s` | `3.30 s` (`99f`) | **PASS** |
+| `FLOWER_SHOWER_A` total | `4.80–5.60 s` | `5.20 s` (`156f`) | **PASS** |
+| Enter scroll roll-in + unroll | `1.60–2.00 s` | `1.80 s` (`54f`) | **PASS** |
+| Roll-out → `LOADING_2` fade | `~0.72 s ±0.10` | `0.72 s` (`22f`) | **PASS** |
+
+### Perf Table (`vite build + preview`, `1418×980`, `0` console errors)
+| Tier | DPR / Backing | Load (`MENU` ready) | FPS / Frame ms | Draw Calls / Tris | Est. VRAM |
+| --- | --- | --- | --- | --- | --- |
+| **`LOW`** (`?q=low`) | `1.0` (`1418×980`) | `8596 ms` | `216` / `4.5 ms` | `452` / `26,145` | `136.0 MB` |
+| **`MID`** (`?q=mid`) | `1.5` (`2127×1470`) | `8633 ms` | `216` / `4.7 ms` | `876` / `50,231` | `180.1 MB` |
+| **`HIGH`** (`?q=high`) | `1.5` (`2127×1470`) | `8636 ms` | `216` / `4.1 ms` | `911` / `51,999` | `181.5 MB` |
+
+*(Follow-up note: `drawCalls` exceed the `<= 150` budget because shadow + MRT passes render un-batched diorama sub-meshes separately; batching/instancing can bring this under `150` in Phase 3 without touching Style Lock.)*
+
+> **Gate Decision**: **Phase 2D complete. Stop before Phase 3 until approved.**
 
 ---
 

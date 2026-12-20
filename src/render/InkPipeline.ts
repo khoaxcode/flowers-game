@@ -146,6 +146,8 @@ export class InkPipeline {
   private readonly lowInkMat: THREE.ShaderMaterial;
   private lowTierMode = false;
   private resScale = 1.0;
+  private lastDrawCalls = 0;
+  private lastTriangles = 0;
 
   private pixelWidth = 800;
   private pixelHeight = 500;
@@ -322,6 +324,12 @@ export class InkPipeline {
     this.lowInkMat.uniforms.uResolution.value.set(backingW, backingH);
   }
 
+  public setDprCap(cap: number): void {
+    const next = Math.min(window.devicePixelRatio || 1, Math.max(0.5, cap));
+    this.dpr = next;
+    this.renderer.setPixelRatio(next);
+  }
+
   public setLowTierMode(enabled: boolean): void {
     this.lowTierMode = enabled;
     this.postQuad.material = enabled ? this.lowInkMat : this.postMat;
@@ -342,8 +350,8 @@ export class InkPipeline {
     const texEstMB = info.memory.textures * 1.4;
     const geoEstMB = info.memory.geometries * 0.12;
     return {
-      drawCalls: info.render.calls,
-      triangles: info.render.triangles,
+      drawCalls: this.lastDrawCalls || info.render.calls,
+      triangles: this.lastTriangles || info.render.triangles,
       estVramMB: Number((mrtMB + shadowMB + texEstMB + geoEstMB).toFixed(1)),
       backingW: this.pixelWidth,
       backingH: this.pixelHeight,
@@ -477,6 +485,9 @@ export class InkPipeline {
     this.lowInkMat.uniforms.uNear.value = camera.near;
     this.lowInkMat.uniforms.uFar.value = camera.far;
 
+    let totalCalls = 0;
+    let totalTris = 0;
+
     if (!this.lowTierMode) {
       // Snap directional shadow camera onto focus to keep hard cut-paper shadow edges stable
       const sunDir = this.shared.uSunDir.value;
@@ -516,6 +527,8 @@ export class InkPipeline {
       this.renderer.setRenderTarget(this.shadowTarget);
       this.renderer.clear(true, true, false);
       this.renderer.render(worldScene, this.shadowCam);
+      totalCalls += this.renderer.info.render.calls;
+      totalTris += this.renderer.info.render.triangles;
 
       for (let i = 0; i < swappedMeshes.length; i++) swappedMeshes[i].mesh.material = swappedMeshes[i].prev;
       for (let i = 0; i < hiddenMeshes.length; i++) hiddenMeshes[i].visible = true;
@@ -528,12 +541,21 @@ export class InkPipeline {
     this.renderer.setClearColor(PALETTE.skyBase, 1);
     this.renderer.clear(true, true, false);
     this.renderer.render(this.customBackdropScene ?? this.skyScene, camera);
+    totalCalls += this.renderer.info.render.calls;
+    totalTris += this.renderer.info.render.triangles;
     this.renderer.render(worldScene, camera);
+    totalCalls += this.renderer.info.render.calls;
+    totalTris += this.renderer.info.render.triangles;
 
     // Pass 3: Hand-inked screen-space post composite
     this.renderer.setRenderTarget(null);
     this.renderer.clear(true, false, false);
     this.renderer.render(this.postScene, this.postCam);
+    totalCalls += this.renderer.info.render.calls;
+    totalTris += this.renderer.info.render.triangles;
+
+    this.lastDrawCalls = totalCalls;
+    this.lastTriangles = totalTris;
   }
 
   public renderAtBackingSize(

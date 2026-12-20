@@ -313,7 +313,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
     cssW = window.innerWidth;
     cssH = Math.max(1, window.innerHeight);
     dpr = Math.min(window.devicePixelRatio || 1, qCfg.dprCap);
-    pipeline.renderer.setPixelRatio(dpr);
+    pipeline.setDprCap(qCfg.dprCap);
     pipeline.setResolutionScale(resScale);
     pipeline.setSize(cssW, cssH);
     const sz = pipeline.backingSize;

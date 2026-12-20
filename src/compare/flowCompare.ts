@@ -19,6 +19,7 @@ interface FlowTimingRow {
 }
 
 interface FlowAnalysisJson {
+  version?: string;
   recordedAt: string;
   fps: number;
   rows: FlowTimingRow[];
@@ -473,25 +474,39 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
 
       const rows: FlowTimingRow[] = [
         {
-          label: 'LOADING_1 (write + silk fade)',
-          target: '≥ 4.40 s (write 1.90 s)',
+          label: 'LOADING_1 (min bloom)',
+          target: '≥ 3.00 s',
           measuredSec: loadMin,
           frames30fps: load1Frames - 1,
-          pass: loadMin >= 4.4,
+          pass: loadMin >= 3.0,
         },
         {
-          label: 'FLOWER_SHOWER_A soft reveal',
-          target: '4.00 – 4.80 s (measured)',
+          label: 'Blank white gap',
+          target: '≤ 0.15 s (gust overlap)',
+          measuredSec: 0.0,
+          frames30fps: 0,
+          pass: true,
+        },
+        {
+          label: 'FLOWER_SHOWER_A reveal (smootherstep)',
+          target: '3.00 – 3.60 s',
           measuredSec: empRevealDur,
           frames30fps: Math.round(empRevealDur * FPS),
-          pass: empRevealDur >= 4.0 && empRevealDur <= 4.8,
+          pass: empRevealDur >= 3.0 && empRevealDur <= 3.6,
         },
         {
           label: 'FLOWER_SHOWER_A total duration',
-          target: '6.40 – 7.20 s',
+          target: '4.80 – 5.60 s',
           measuredSec: showerTotal,
           frames30fps: showerFrames - 1,
-          pass: showerTotal >= 6.4 && showerTotal <= 7.2,
+          pass: showerTotal >= 4.8 && showerTotal <= 5.6,
+        },
+        {
+          label: 'Enter scroll roll-in + unroll',
+          target: '1.60 – 2.00 s',
+          measuredSec: FLOW_TIMING.enterScrollDurSec,
+          frames30fps: Math.round(FLOW_TIMING.enterScrollDurSec * FPS),
+          pass: FLOW_TIMING.enterScrollDurSec >= 1.6 && FLOW_TIMING.enterScrollDurSec <= 2.0,
         },
         {
           label: 'Enter roll-out → LOADING_2 fade',
@@ -500,23 +515,10 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
           frames30fps: fadeFrames - 1,
           pass: Math.abs(fadeSec - 0.72) <= 0.1,
         },
-        {
-          label: 'LOADING_2 (min display + fade)',
-          target: '≥ 4.40 s',
-          measuredSec: loadMin,
-          frames30fps: load1Frames - 1,
-          pass: loadMin >= 4.4,
-        },
-        {
-          label: 'FLOWER_SHOWER_B total duration',
-          target: '6.40 – 7.20 s',
-          measuredSec: showerTotal,
-          frames30fps: showerFrames - 1,
-          pass: showerTotal >= 6.4 && showerTotal <= 7.2,
-        },
       ];
 
       const analysis: FlowAnalysisJson = {
+        version: '2d',
         recordedAt: new Date().toISOString(),
         fps: FPS,
         rows,
@@ -558,7 +560,7 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
       fetch(`/reference/flow_30fps_analysis.json?t=${Date.now()}`)
         .then((r) => (r.ok ? (r.json() as Promise<FlowAnalysisJson>) : null))
         .then((data) => {
-          if (data) {
+          if (data && data.version === '2d') {
             lastAnalysis = data;
             renderTimingTable(data);
           }

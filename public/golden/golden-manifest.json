@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "tag": "style-lock-v1",
-  "recordedAt": "2026-12-20T11:46:18.083Z",
+  "recordedAt": "2026-12-20T15:22:40.294Z",
   "width": 800,
   "height": 500,
   "shots": {
@@ -100,8 +100,8 @@
       "stats": {
         "rockMaskPct": 0,
         "masonryMaskPct": 0,
-        "meanLuma": 253.2,
-        "edgePct": 1.2
+        "meanLuma": 253.1,
+        "edgePct": 1.3
       }
     },
     "shower_mid": {
@@ -111,8 +111,8 @@
       "stats": {
         "rockMaskPct": 0,
         "masonryMaskPct": 0,
-        "meanLuma": 195.2,
-        "edgePct": 21.6
+        "meanLuma": 193.9,
+        "edgePct": 21.5
       }
     },
     "menu_vista": {
@@ -122,8 +122,8 @@
       "stats": {
         "rockMaskPct": 0,
         "masonryMaskPct": 0,
-        "meanLuma": 161.1,
-        "edgePct": 16
+        "meanLuma": 161.2,
+        "edgePct": 15.9
       }
     },
     "closeup_water": {
@@ -133,8 +133,8 @@
       "stats": {
         "rockMaskPct": 0,
         "masonryMaskPct": 0,
-        "meanLuma": 147.7,
-        "edgePct": 18.8
+        "meanLuma": 147.3,
+        "edgePct": 19.1
       }
     },
     "closeup_butterflies": {
@@ -155,7 +155,7 @@
       "stats": {
         "rockMaskPct": 0,
         "masonryMaskPct": 0,
-        "meanLuma": 178.7,
+        "meanLuma": 178.6,
         "edgePct": 4.3
       }
     },
@@ -166,8 +166,8 @@
       "stats": {
         "rockMaskPct": 0,
         "masonryMaskPct": 0,
-        "meanLuma": 158.6,
-        "edgePct": 17.7
+        "meanLuma": 159.2,
+        "edgePct": 18
       }
     }
   }
