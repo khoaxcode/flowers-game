@@ -295,13 +295,7 @@ function drawBloomingFlower(
       ctx.save();
       ctx.clip();
       ctx.fillStyle = '#53a567';
-      ctx.beginPath();
-      ctx.moveTo(0, 2);
-      ctx.lineTo(leafW * 1.4, 2);
-      ctx.lineTo(leafW * 1.4, -leafLen - 2);
-      ctx.lineTo(0, -leafLen - 2);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillRect(0, -leafLen - 2, leafW * 1.4, leafLen + 4);
       ctx.restore();
       ctx.strokeStyle = ink;
       ctx.lineWidth = Math.max(1.3, strokeW * 0.85);
