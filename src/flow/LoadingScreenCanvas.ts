@@ -1,4 +1,4 @@
-import { clamp01, easeInOutSine, easeOutBack, easeOutCubic, FLOW_TIMING } from './FlowStateMachine';
+import { clamp01, easeInOutSine, easeOutBack, easeOutCubic, FLOW_TIMING, smootherstep } from './FlowStateMachine';
 
 export interface LoadingScreenOptions {
   /** Continuous elapsed seconds inside LOADING_1 or LOADING_2. */
@@ -219,19 +219,22 @@ function drawBloomingFlower(
   const discScale = easeOutBack(subRange(b, 0.78, 1.0), 1.45);
   const soilAppear = easeOutCubic(subRange(b, 0.0, 0.14));
 
-  const exitShrink = exitGustT >= 0 ? 1 - easeInOutSine(clamp01(exitGustT / 0.55)) : 1;
-  const sway = reducedMotion
+  const exitU = exitGustT >= 0 ? clamp01(exitGustT / 1.25) : 0;
+  const exitShrink = exitGustT >= 0 ? 1 - easeInOutSine(exitU) * 0.42 : 1;
+  const exitFade = exitGustT >= 0 ? 1 - smootherstep(clamp01((exitGustT - 0.10) / 1.15)) : 1;
+  const gustLean = exitGustT >= 0 ? easeInOutSine(clamp01(exitGustT / 1.35)) * 0.20 : 0;
+  const sway = (reducedMotion
     ? 0
-    : Math.sin(t * 1.55) * 0.08 + Math.sin(t * 2.75 + 0.85) * 0.025 + Math.cos(t * 0.88 - 0.3) * 0.016;
+    : Math.sin(t * 1.55) * 0.08 + Math.sin(t * 2.75 + 0.85) * 0.025 + Math.cos(t * 0.88 - 0.3) * 0.016) + gustLean;
   const leafLag = reducedMotion ? 0 : Math.sin(t * 1.55 - 0.62) * 0.05;
   const wobble = reducedMotion ? 0 : Math.min(0.32, 0.26 * scale);
   const ink = '#263831';
   const strokeW = Math.max(1.6, 2.55 * scale);
 
   // Subtle curved ink soil line
-  if (soilAppear > 0.01 && exitShrink > 0.02) {
+  if (soilAppear > 0.01 && exitFade > 0.01) {
     ctx.save();
-    ctx.globalAlpha = soilAppear * exitShrink;
+    ctx.globalAlpha = soilAppear * exitFade;
     ctx.strokeStyle = ink;
     ctx.lineWidth = Math.max(1.4, 2.2 * scale);
     ctx.lineCap = 'round';
@@ -257,9 +260,9 @@ function drawBloomingFlower(
   ctx.lineJoin = 'round';
 
   // Continuous growing stem
-  if (exitShrink > 0.02) {
+  if (exitFade > 0.01) {
     ctx.save();
-    ctx.globalAlpha = exitShrink;
+    ctx.globalAlpha = exitFade;
     fillStemScratch(cx, baseY, ctrlX, ctrlY, headX - 3 * scale, headY + 22 * scale * stemGrow, headX, headY);
     ctx.strokeStyle = '#377544';
     ctx.lineWidth = Math.max(2.6, 5.1 * scale * (0.4 + 0.6 * stemGrow));
@@ -318,9 +321,9 @@ function drawBloomingFlower(
   ctx.rotate(sway * 0.82);
 
   // 3 green sepals that swell into a bud then split & peel outward
-  if (budSwell > 0.01 && exitShrink > 0.02) {
+  if (budSwell > 0.01 && exitFade > 0.01) {
     ctx.save();
-    ctx.globalAlpha = exitShrink * (1 - sepalSplit * 0.72);
+    ctx.globalAlpha = exitFade * (1 - sepalSplit * 0.72);
     for (let si = -1; si <= 1; si++) {
       const sLen = (14 + budSwell * 16) * scale * (1 - sepalSplit * 0.25);
       const sWid = (5.5 + budSwell * 4.5) * scale;
@@ -363,16 +366,23 @@ function drawBloomingFlower(
 
     ctx.save();
     if (exitGustT >= 0) {
-      // Detach petals one-by-one and carry them off in the wind gust (fade ONLY last 20%!)
-      const gDelay = i * 0.032;
-      const gu = clamp01((exitGustT - gDelay) / Math.max(0.15, FLOW_TIMING.loadingExitGustSec - gDelay));
-      const gEase = gu * gu * (1.25 - 0.25 * gu);
-      const gx = gEase * (195 + i * 26) * scale + Math.sin(gu * 6.5 + i) * 18 * scale;
-      const gy = -gEase * (115 + (i % 3) * 34) * scale + Math.cos(gu * 5.2 + i) * 14 * scale;
-      const gAlpha = gu > 0.80 ? 1 - (gu - 0.80) / 0.20 : 1;
+      // Gracefully detach petals one-by-one and float away on a smooth curved breeze
+      const gDelay = i * 0.085;
+      const gSpan = Math.max(0.65, FLOW_TIMING.loadingExitGustSec - gDelay);
+      const gu = clamp01((exitGustT - gDelay) / gSpan);
+      const gEase = 0.35 * (gu * gu) + 0.65 * easeOutCubic(gu);
+      const gx = gEase * (215 + i * 24) * scale + Math.sin(gu * 4.6 + i * 1.1) * 20 * scale;
+      const gy = -gEase * (118 + (i % 3) * 32) * scale + Math.cos(gu * 3.8 + i * 0.9) * 16 * scale;
+      const gAlpha = 1 - smootherstep(clamp01((gu - 0.36) / 0.64));
+      if (gAlpha <= 0.01) {
+        ctx.restore();
+        continue;
+      }
+      const gScale = 1 - 0.16 * smootherstep(clamp01((gu - 0.45) / 0.55));
       ctx.globalAlpha = gAlpha;
       ctx.translate(gx, gy);
-      ctx.rotate(angle + Math.PI * 0.5 + gEase * (i % 2 === 0 ? 2.4 : -1.9));
+      ctx.rotate(angle + Math.PI * 0.5 + gEase * (i % 2 === 0 ? 1.85 : -1.55));
+      ctx.scale(gScale, gScale);
     } else {
       ctx.rotate(angle + Math.PI * 0.5);
     }
@@ -381,9 +391,9 @@ function drawBloomingFlower(
   }
 
   // Golden centre disc scales in last with 2 crisp highlight spots
-  if (discScale > 0.02 && exitShrink > 0.02) {
+  if (discScale > 0.02 && exitFade > 0.01) {
     ctx.save();
-    ctx.globalAlpha = exitShrink;
+    ctx.globalAlpha = exitFade;
     const cRad = 16 * scale * discScale;
     ctx.fillStyle = '#f2c94c';
     ctx.strokeStyle = ink;
@@ -539,17 +549,16 @@ export function drawLoadingWindExit(
 
   for (let i = 0; i < LETTER_DATA.strokes.length; i++) {
     const st = LETTER_DATA.strokes[i];
-    const delay = st.letterIdx * 0.04; // ~40 ms stagger!
-    const u = clamp01((gustTimeSec - delay) / Math.max(0.2, dur - delay));
-    // Fade ONLY in the last 20%
-    const alpha = u > 0.80 ? 1 - (u - 0.80) / 0.20 : 1;
+    const delay = st.letterIdx * 0.065;
+    const u = clamp01((gustTimeSec - delay) / Math.max(0.65, dur - delay));
+    const alpha = 1 - smootherstep(clamp01((u - 0.34) / 0.66));
     if (alpha <= 0.01) continue;
 
-    const e = u * u * (1.25 - 0.25 * u);
+    const e = 0.35 * (u * u) + 0.65 * easeOutCubic(u);
     const lx = LETTER_CX[st.letterIdx];
-    const gx = e * (145 + st.letterIdx * 18) * scale;
-    const gy = -e * (88 + (st.letterIdx % 3) * 20) * scale;
-    const rot = e * ((st.letterIdx % 2 === 0 ? 1 : -1) * 0.34);
+    const gx = e * (165 + st.letterIdx * 18) * scale + Math.sin(u * 4.2 + st.letterIdx) * 10 * scale;
+    const gy = -e * (92 + (st.letterIdx % 3) * 20) * scale;
+    const rot = e * ((st.letterIdx % 2 === 0 ? 1 : -1) * 0.28);
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -561,15 +570,15 @@ export function drawLoadingWindExit(
     ctx.restore();
   }
 
-  // 3 dots fly right after "g" with 40 ms stagger, fading ONLY in last 20%
+  // 3 dots drift gracefully right after "g" with smooth dissolve
   for (let d = 0; d < 3; d++) {
-    const delay = (7 + d) * 0.04;
-    const u = clamp01((gustTimeSec - delay) / Math.max(0.2, dur - delay));
-    const alpha = u > 0.80 ? 1 - (u - 0.80) / 0.20 : 1;
+    const delay = (7 + d) * 0.065;
+    const u = clamp01((gustTimeSec - delay) / Math.max(0.65, dur - delay));
+    const alpha = 1 - smootherstep(clamp01((u - 0.34) / 0.66));
     if (alpha <= 0.01) continue;
-    const e = u * u * (1.25 - 0.25 * u);
-    const dx = startX + textW + (16 + d * 19) * scale + e * (190 + d * 24) * scale;
-    const dy = baselineY - 4 * scale - e * (110 + d * 18) * scale;
+    const e = 0.35 * (u * u) + 0.65 * easeOutCubic(u);
+    const dx = startX + textW + (16 + d * 19) * scale + e * (195 + d * 24) * scale;
+    const dy = baselineY - 4 * scale - e * (112 + d * 18) * scale + Math.sin(u * 4.5 + d) * 8 * scale;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = ink;

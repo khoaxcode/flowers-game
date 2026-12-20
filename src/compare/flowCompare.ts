@@ -302,8 +302,8 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
       { label: 'Blank white gap', target: '≤ 0.15 s (gust overlap)', measuredSec: 0.0, frames30fps: 0, pass: true },
       { label: 'FLOWER_SHOWER_A reveal (smootherstep)', target: '3.00 – 3.60 s', measuredSec: revealDur, frames30fps: Math.round(revealDur * FPS), pass: revealDur >= 3.0 && revealDur <= 3.6 },
       { label: 'FLOWER_SHOWER_A total duration', target: '4.80 – 5.60 s', measuredSec: FLOW_TIMING.showerDurationSec, frames30fps: Math.round(FLOW_TIMING.showerDurationSec * FPS), pass: FLOW_TIMING.showerDurationSec >= 4.8 && FLOW_TIMING.showerDurationSec <= 5.6 },
-      { label: 'Enter scroll roll-in + unroll', target: '1.60 – 2.00 s', measuredSec: FLOW_TIMING.enterScrollDurSec, frames30fps: Math.round(FLOW_TIMING.enterScrollDurSec * FPS), pass: FLOW_TIMING.enterScrollDurSec >= 1.6 && FLOW_TIMING.enterScrollDurSec <= 2.0 },
-      { label: 'Enter roll-out → LOADING_2 fade', target: '~0.72 s (±0.10)', measuredSec: FLOW_TIMING.enterCrossFadeSec, frames30fps: Math.round(FLOW_TIMING.enterCrossFadeSec * FPS), pass: Math.abs(FLOW_TIMING.enterCrossFadeSec - 0.72) <= 0.1 },
+      { label: 'Enter smooth scale-in', target: '1.00 – 1.40 s', measuredSec: FLOW_TIMING.enterScrollDurSec, frames30fps: Math.round(FLOW_TIMING.enterScrollDurSec * FPS), pass: FLOW_TIMING.enterScrollDurSec >= 1.0 && FLOW_TIMING.enterScrollDurSec <= 1.4 },
+      { label: 'Enter fade → LOADING_2', target: '~0.60 s (±0.10)', measuredSec: FLOW_TIMING.enterCrossFadeSec, frames30fps: Math.round(FLOW_TIMING.enterCrossFadeSec * FPS), pass: Math.abs(FLOW_TIMING.enterCrossFadeSec - 0.60) <= 0.1 },
     ];
     const rows = analysis?.rows ?? defaultRows;
     const passCount = rows.filter((r) => r.pass).length;
@@ -502,18 +502,18 @@ export function mountFlowComparePanel(container: HTMLElement): FlowPanelHandle {
           pass: showerTotal >= 4.8 && showerTotal <= 5.6,
         },
         {
-          label: 'Enter scroll roll-in + unroll',
-          target: '1.60 – 2.00 s',
+          label: 'Enter smooth scale-in',
+          target: '1.00 – 1.40 s',
           measuredSec: FLOW_TIMING.enterScrollDurSec,
           frames30fps: Math.round(FLOW_TIMING.enterScrollDurSec * FPS),
-          pass: FLOW_TIMING.enterScrollDurSec >= 1.6 && FLOW_TIMING.enterScrollDurSec <= 2.0,
+          pass: FLOW_TIMING.enterScrollDurSec >= 1.0 && FLOW_TIMING.enterScrollDurSec <= 1.4,
         },
         {
-          label: 'Enter roll-out → LOADING_2 fade',
-          target: '~0.72 s (±0.10)',
+          label: 'Enter fade → LOADING_2',
+          target: '~0.60 s (±0.10)',
           measuredSec: fadeSec,
           frames30fps: fadeFrames - 1,
-          pass: Math.abs(fadeSec - 0.72) <= 0.1,
+          pass: Math.abs(fadeSec - 0.60) <= 0.1,
         },
       ];
 

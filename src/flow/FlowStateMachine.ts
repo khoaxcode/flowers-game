@@ -30,7 +30,7 @@ export const FLOW_TIMING = {
   /** Stroke-by-stroke write-on duration for "Loading..." lettering. */
   loadingWriteOnSec: 1.30,
   /** Overlapping wind-gust exit duration running on top of shower start (0 s dead gap!). */
-  loadingExitGustSec: 0.75,
+  loadingExitGustSec: 1.85,
   /** Calm dissolve beat compatibility constant. */
   loadingHoldBeatSec: 0.75,
   /** Continuous smooth cycle cadence for the 3 dots after write-on completes. */
@@ -42,13 +42,13 @@ export const FLOW_TIMING = {
   showerRevealStartSec: 0.10,
   showerRevealEndSec: 3.40,
 
-  /** Mustard paper scroll enter button roll-in delay after reveal hits 90%, duration, input enable. */
+  /** Smooth scale-in "enter" button delay after reveal hits 90%, duration, input enable. */
   enterScrollDelayAfter90Sec: 0.80,
-  enterScrollDurSec: 1.80,
-  enterInputEnableSec: 1.00,
+  enterScrollDurSec: 1.15,
+  enterInputEnableSec: 0.50,
 
-  /** Paper cross-fade from MENU -> LOADING_2 giving the "enter" button time to roll off screen. */
-  enterCrossFadeSec: 0.72,
+  /** Paper cross-fade from MENU -> LOADING_2 as the "enter" button fades cleanly. */
+  enterCrossFadeSec: 0.60,
 
   /** Gentle cross-fade replacing the flower shower when prefers-reduced-motion is set. */
   reducedCrossFadeSec: 0.70,

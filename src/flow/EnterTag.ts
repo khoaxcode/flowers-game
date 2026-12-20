@@ -1,4 +1,4 @@
-import { clamp01, easeInBack, easeInOutSine, easeOutBack, easeOutCubic, FLOW_TIMING } from './FlowStateMachine';
+import { clamp01, easeInOutSine, FLOW_TIMING, smootherstep } from './FlowStateMachine';
 
 const ENTER_COLORS = {
   body: '#ecd45b',
@@ -83,31 +83,17 @@ export function drawMenuEnterTagToCanvas(
 
 type EnterTagPhase = 'hidden' | 'scrollIn' | 'idle' | 'exiting';
 
-interface GrassBit {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  rot: number;
-  vr: number;
-  life: number;
-  maxLife: number;
-  col: string;
-}
-
-const ROLL_PHASE_END = 0.95; // 0.00 -> 0.95 s cylinder rolls 1.5 turns w/ ease-out + bounce
-const TOTAL_SCROLL_DUR = FLOW_TIMING.enterScrollDurSec; // 1.80 s
-const INPUT_ENABLE_SEC = FLOW_TIMING.enterInputEnableSec; // 1.00 s
-const ROLL_OUT_DUR = 0.52;
+const APPEAR_DUR = FLOW_TIMING.enterScrollDurSec; // 1.15 s silky scale from small -> big
+const INPUT_ENABLE_SEC = FLOW_TIMING.enterInputEnableSec; // 0.50 s
+const EXIT_FADE_DUR = 0.42;
 const REDUCED_FADE_DUR = 0.35;
 
 /**
- * Mustard paper scroll roll-in & horizontal unroll controller for the Menu "enter" button.
+ * Smooth small-to-big scale entrance & exit controller for the Menu "enter" tag.
  */
 export class MenuEnterTagController {
   public readonly button: HTMLButtonElement;
   private readonly scrollCanvas: HTMLCanvasElement | null;
-  private readonly sCtx: CanvasRenderingContext2D | null;
   private hovered = false;
   private pressed = false;
   private phase: EnterTagPhase = 'hidden';
@@ -116,8 +102,6 @@ export class MenuEnterTagController {
   private hoverBlend = 0;
   private pressBlend = 0;
   private inputEnabled = false;
-  private grassSpawnAccum = 0;
-  private readonly grassBits: GrassBit[] = [];
 
   constructor(
     button: HTMLButtonElement,
@@ -126,7 +110,7 @@ export class MenuEnterTagController {
   ) {
     this.button = button;
     this.scrollCanvas = scrollCanvas ?? null;
-    this.sCtx = this.scrollCanvas ? this.scrollCanvas.getContext('2d') : null;
+    if (this.scrollCanvas) this.scrollCanvas.style.display = 'none';
 
     this.button.addEventListener('pointerenter', () => {
       this.hovered = true;
@@ -166,14 +150,13 @@ export class MenuEnterTagController {
     this.hovered = false;
     this.pressed = false;
     this.inputEnabled = false;
-    this.grassBits.length = 0;
-    this.grassSpawnAccum = 0;
     this.button.disabled = true;
     this.button.style.pointerEvents = 'none';
-    this.button.style.visibility = 'hidden';
+    this.button.style.visibility = 'visible';
     this.button.style.opacity = '0';
+    this.button.style.transform = 'translate(-50%, -50%) scale(0.18, 0.18)';
     this.button.setAttribute('aria-hidden', 'true');
-    if (this.scrollCanvas) this.scrollCanvas.style.display = 'block';
+    if (this.scrollCanvas) this.scrollCanvas.style.display = 'none';
   }
 
   public rollOut(): void {
@@ -198,24 +181,17 @@ export class MenuEnterTagController {
     this.inputEnabled = false;
     this.hoverBlend = 0;
     this.pressBlend = 0;
-    this.grassBits.length = 0;
     this.button.disabled = true;
     this.button.style.visibility = 'hidden';
     this.button.style.pointerEvents = 'none';
     this.button.style.opacity = '0';
+    this.button.style.transform = 'translate(-50%, -50%) scale(0.18, 0.18)';
     this.button.setAttribute('aria-hidden', 'true');
-    if (this.scrollCanvas) {
-      this.scrollCanvas.style.display = 'none';
-      this.sCtx?.clearRect(0, 0, this.scrollCanvas.width, this.scrollCanvas.height);
-    }
+    if (this.scrollCanvas) this.scrollCanvas.style.display = 'none';
   }
 
-  public resize(cssW: number, cssH: number, dpr: number): void {
-    if (!this.scrollCanvas) return;
-    this.scrollCanvas.width = Math.max(1, Math.round(cssW * dpr));
-    this.scrollCanvas.height = Math.max(1, Math.round(cssH * dpr));
-    this.scrollCanvas.style.width = `${cssW}px`;
-    this.scrollCanvas.style.height = `${cssH}px`;
+  public resize(_cssW: number, _cssH: number, _dpr: number): void {
+    // HTML #enterTag scales via CSS transform cleanly without a scroll overlay canvas.
   }
 
   private enableInput(): void {
@@ -226,177 +202,7 @@ export class MenuEnterTagController {
     this.button.setAttribute('aria-hidden', 'false');
   }
 
-  private drawScrollFrame(cssW: number, cssH: number, dpr: number, dt: number): void {
-    if (!this.scrollCanvas || !this.sCtx) return;
-    const ctx = this.sCtx;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-
-    const targetW = Math.max(118, Math.min(204, cssW * 0.118));
-    const targetH = Math.max(44, Math.min(82, cssH * 0.072));
-    const endX = cssW * 0.5;
-    const groundY = cssH * 0.84;
-    const t = this.phaseTime;
-    const ink = ENTER_COLORS.ink;
-
-    // 1) Roll-in cylinder phase (0.00 -> 0.95 s): 1.5 turns (540°), ease-out, landing bounce, grass bits
-    if (t < ROLL_PHASE_END) {
-      const u = clamp01(t / ROLL_PHASE_END);
-      const e = easeOutCubic(u);
-      const startX = -targetW * 0.65;
-      const cx = startX + (endX - startX) * e;
-      const bounce = u > 0.68 ? Math.abs(Math.sin(((u - 0.68) / 0.32) * Math.PI * 1.5)) * (1 - u) * 34 : 0;
-      const radius = targetH * 0.44;
-      const cy = groundY - bounce;
-      const angle = e * Math.PI * 3.0; // 1.5 full turns!
-      const cylLen = targetH * 0.94;
-
-      // Spawn tiny cut-paper green grass bits kicking up behind the rolling scroll
-      this.grassSpawnAccum += dt;
-      if (this.grassSpawnAccum > 0.04 && u < 0.88 && this.grassBits.length < 18) {
-        this.grassSpawnAccum = 0;
-        this.grassBits.push({
-          x: cx - 10,
-          y: groundY + radius * 0.72,
-          vx: -48 - (this.grassBits.length % 5) * 22,
-          vy: -55 - (this.grassBits.length % 3) * 28,
-          rot: angle,
-          vr: -6 + (this.grassBits.length % 4) * 2,
-          life: 0,
-          maxLife: 0.42 + (this.grassBits.length % 3) * 0.08,
-          col: this.grassBits.length % 2 === 0 ? '#53a567' : '#377544',
-        });
-      }
-
-      // Perspective elliptical ground shadow
-      ctx.fillStyle = 'rgba(40,49,54,0.34)';
-      ctx.beginPath();
-      ctx.ellipse(cx + 4, groundY + radius * 0.85, radius * 1.25 * (1 - bounce * 0.008), radius * 0.32, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Cylinder body (mustard roll)
-      const bodyW = radius * 1.55;
-      ctx.fillStyle = ENTER_COLORS.body;
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(cx - bodyW * 0.5, cy - cylLen * 0.5, bodyW, cylLen, radius * 0.55);
-      ctx.fill();
-      // Darker bevel shadow stripe sweeping around cylinder as it turns
-      const stripeY = cy + Math.sin(angle) * (cylLen * 0.32);
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = ENTER_COLORS.bevel;
-      ctx.fillRect(cx - bodyW, stripeY - cylLen * 0.14, bodyW * 2, cylLen * 0.28);
-      ctx.restore();
-      ctx.stroke();
-
-      // Rotating spiral paper end-cap in perspective
-      ctx.save();
-      ctx.translate(cx + bodyW * 0.36, cy);
-      ctx.rotate(angle);
-      ctx.fillStyle = '#f4f1e0';
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, radius * 0.38, cylLen * 0.44, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      for (let a = 0; a < Math.PI * 3.8; a += 0.35) {
-        const rr = (a / (Math.PI * 4.2)) * radius * 0.30;
-        const sx = Math.cos(a) * rr;
-        const sy = Math.sin(a) * rr * 1.65;
-        if (a === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      }
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      // 2) Horizontal unroll phase (0.95 -> 1.80 s) into flat mustard "enter" tag!
-      const u = clamp01((t - ROLL_PHASE_END) / Math.max(0.01, TOTAL_SCROLL_DUR - ROLL_PHASE_END));
-      const openE = easeOutBack(u, 1.18);
-      const curW = Math.max(24, targetW * Math.min(1.06, openE));
-      const hw = curW * 0.5;
-      const hh = targetH * 0.5;
-      const bevelH = targetH * 0.26;
-      const curlR = Math.max(0, (1 - clamp01(u / 0.92)) * 18);
-
-      // Offset shadow
-      ctx.fillStyle = 'rgba(40,49,54,0.85)';
-      ctx.fillRect(endX - hw + 5, groundY - hh + 5, curW, targetH);
-
-      // Unrolled flat tag interior
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(endX - hw, groundY - hh, curW, targetH);
-      ctx.clip();
-      ctx.fillStyle = ENTER_COLORS.body;
-      ctx.fillRect(endX - hw, groundY - hh, curW, targetH);
-      ctx.fillStyle = ENTER_COLORS.bevel;
-      ctx.fillRect(endX - hw, groundY - hh, curW, bevelH);
-      ctx.fillStyle = 'rgba(40,49,54,0.55)';
-      ctx.fillRect(endX - hw, groundY - hh + bevelH, curW, 2);
-
-      const fontSize = Math.round(targetH * 0.5);
-      ctx.font = `900 ${fontSize}px ui-monospace, "Cascadia Mono", "Consolas", monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(40,49,54,0.85)';
-      ctx.fillText('enter', endX + 2, groundY + bevelH * 0.42 + 2);
-      ctx.fillStyle = ENTER_COLORS.text;
-      ctx.fillText('enter', endX, groundY + bevelH * 0.42);
-      ctx.restore();
-
-      // Outer ink border
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(endX - hw, groundY - hh, curW, targetH);
-
-      // Twin shrinking left/right curled paper cylinders
-      if (curlR > 1.2) {
-        for (const side of [-1, 1]) {
-          const rx = endX + side * hw;
-          ctx.fillStyle = ENTER_COLORS.curlDark;
-          ctx.beginPath();
-          ctx.roundRect(rx - curlR * 0.65, groundY - hh - 2, curlR * 1.3, targetH + 4, curlR * 0.55);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-    }
-
-    // Update & draw flying cut-paper grass bits
-    for (let i = this.grassBits.length - 1; i >= 0; i--) {
-      const g = this.grassBits[i];
-      g.life += dt;
-      if (g.life >= g.maxLife) {
-        this.grassBits.splice(i, 1);
-        continue;
-      }
-      g.vy += 240 * dt;
-      g.x += g.vx * dt;
-      g.y += g.vy * dt;
-      g.rot += g.vr * dt;
-      ctx.save();
-      ctx.translate(g.x, g.y);
-      ctx.rotate(g.rot);
-      ctx.fillStyle = g.col;
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(0, -6);
-      ctx.lineTo(3, 5);
-      ctx.lineTo(-3, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  public update(dt: number, reducedMotion = false, cssW = window.innerWidth, cssH = window.innerHeight, dpr = 1): void {
+  public update(dt: number, reducedMotion = false, _cssW = window.innerWidth, _cssH = window.innerHeight, _dpr = 1): void {
     if (this.phase === 'hidden') return;
     this.phaseTime += dt > 0 ? dt : 0;
     this.idleTime += dt > 0 ? dt : 0;
@@ -405,58 +211,49 @@ export class MenuEnterTagController {
     this.hoverBlend += ((this.hovered ? 1 : 0) - this.hoverBlend) * kHover;
     this.pressBlend += ((this.pressed ? 1 : 0) - this.pressBlend) * kHover;
 
-    if (this.phase === 'scrollIn') {
-      if (reducedMotion) {
-        const u = clamp01(this.phaseTime / REDUCED_FADE_DUR);
-        this.button.style.visibility = 'visible';
-        this.button.style.opacity = easeInOutSine(u).toFixed(3);
-        this.button.style.transform = 'translate(-50%, -50%)';
-        if (this.scrollCanvas) this.scrollCanvas.style.display = 'none';
-        if (u >= 0.4) this.enableInput();
-        if (u >= 1) {
-          this.phase = 'idle';
-          this.phaseTime = 0;
-        }
-        return;
-      }
-
-      if (this.phaseTime >= INPUT_ENABLE_SEC) this.enableInput();
-      this.drawScrollFrame(cssW, cssH, dpr, dt);
-
-      if (this.phaseTime >= TOTAL_SCROLL_DUR) {
-        this.phase = 'idle';
-        this.phaseTime = 0;
-        this.button.style.visibility = 'visible';
-        this.button.style.opacity = '1';
-        this.enableInput();
-        if (this.scrollCanvas) {
-          this.scrollCanvas.style.display = 'none';
-          this.sCtx?.clearRect(0, 0, this.scrollCanvas.width, this.scrollCanvas.height);
-        }
-      }
-      return;
-    }
-
     let ty = 0;
-    let tx = 0;
     let rotDeg = 0;
     let sx = 1;
     let sy = 1;
     let opacity = 1;
 
-    if (this.phase === 'exiting') {
-      const dur = reducedMotion ? REDUCED_FADE_DUR : ROLL_OUT_DUR;
-      const u = clamp01(this.phaseTime / dur);
+    if (this.phase === 'scrollIn') {
       if (reducedMotion) {
-        opacity = 1 - easeInOutSine(u);
+        const u = clamp01(this.phaseTime / REDUCED_FADE_DUR);
+        opacity = easeInOutSine(u);
+        if (u >= 0.4) this.enableInput();
+        if (u >= 1) {
+          this.phase = 'idle';
+          this.phaseTime = 0;
+        }
       } else {
-        const e = easeInBack(u, 1.65);
-        tx = 68 * Math.max(-0.15, e);
-        ty = 270 * e;
-        rotDeg = 32 * e;
-        sx = 1 + 0.04 * Math.sin(u * Math.PI);
-        sy = 1 - 0.10 * Math.max(0, e);
-        opacity = u > 0.62 ? 1 - clamp01((u - 0.62) / 0.38) : 1;
+        const u = clamp01(this.phaseTime / APPEAR_DUR);
+        // Zero-snap pillow-smooth S-curve growth from small (0.18) to full size (1.00)
+        const ss = smootherstep(u);
+        const sCurve = 1 - Math.pow(1 - ss, 1.35);
+        const s = 0.18 + 0.82 * sCurve;
+        opacity = smootherstep(clamp01(u / 0.40));
+        sx = s;
+        sy = s;
+        const idleBlend = smootherstep(clamp01((u - 0.65) / 0.35));
+        ty = Math.sin(this.idleTime * 1.55) * 2.2 * idleBlend;
+        rotDeg = Math.sin(this.idleTime * 1.05) * 0.65 * idleBlend;
+        if (this.phaseTime >= INPUT_ENABLE_SEC) this.enableInput();
+        if (u >= 1) {
+          this.phase = 'idle';
+          this.phaseTime = 0;
+          this.enableInput();
+        }
+      }
+    } else if (this.phase === 'exiting') {
+      const dur = reducedMotion ? REDUCED_FADE_DUR : EXIT_FADE_DUR;
+      const u = clamp01(this.phaseTime / dur);
+      const e = easeInOutSine(u);
+      opacity = 1 - e;
+      if (!reducedMotion) {
+        const s = 1 - 0.18 * e;
+        sx = s;
+        sy = s;
       }
       if (u >= 1) {
         this.hideImmediate();
@@ -476,9 +273,10 @@ export class MenuEnterTagController {
     }
 
     const bright = 1 + this.hoverBlend * 0.09 - this.pressBlend * 0.13;
+    this.button.style.visibility = 'visible';
     this.button.style.opacity = opacity.toFixed(3);
     this.button.style.filter =
       this.hoverBlend > 0.01 || this.pressBlend > 0.01 ? `brightness(${bright.toFixed(3)})` : 'none';
-    this.button.style.transform = `translate(-50%, -50%) translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) rotate(${rotDeg.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+    this.button.style.transform = `translate(-50%, -50%) translateY(${ty.toFixed(2)}px) rotate(${rotDeg.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
   }
 }
