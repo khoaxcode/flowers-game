@@ -29,8 +29,8 @@ export const FLOW_TIMING = {
   minLoadingSec: 3.00,
   /** Stroke-by-stroke write-on duration for "Loading..." lettering. */
   loadingWriteOnSec: 1.30,
-  /** Overlapping wind-gust exit duration running on top of shower start (0 s dead gap!). */
-  loadingExitGustSec: 1.85,
+  /** Overlapping calm fade-out duration running on top of shower start (0 s dead gap!). */
+  loadingExitGustSec: 1.70,
   /** Calm dissolve beat compatibility constant. */
   loadingHoldBeatSec: 0.75,
   /** Continuous smooth cycle cadence for the 3 dots after write-on completes. */

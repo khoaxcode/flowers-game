@@ -339,6 +339,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
   let load1Done = false;
   let load2Target = 0;
   let load2Done = false;
+  let loadingHandoffTimeSec = 3.0;
   const load1Bloom: DampedState = { value: Math.min(0.18, (opts.initialElapsedSec ?? 0) * 0.2), vel: 0 };
   const load2Bloom: DampedState = { value: 0.02, vel: 0 };
   let enterFadeElapsed = -1;
@@ -724,6 +725,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       });
 
       if (load1Done && fsm.stateElapsedSec >= FLOW_TIMING.minLoadingSec && load1Bloom.value >= 0.96) {
+        loadingHandoffTimeSec = fsm.stateElapsedSec;
         fsm.transitionTo('FLOWER_SHOWER_A');
       }
       return;
@@ -747,11 +749,11 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
         qCfg.showerCount,
       );
 
-      // Transparent wind-gust exit overlay overlapping shower start (0.00 s blank gap!)
+      // Calm transparent fade-out overlapping shower start (0.00 s blank gap!)
       if (fsm.stateElapsedSec < FLOW_TIMING.loadingExitGustSec) {
         opts.overlayCanvas.style.display = 'block';
         overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawLoadingWindExit(overlayCtx, cssW, cssH, fsm.stateElapsedSec, worldTimeSec, reducedMotion);
+        drawLoadingWindExit(overlayCtx, cssW, cssH, fsm.stateElapsedSec, loadingHandoffTimeSec + fsm.stateElapsedSec, reducedMotion);
       } else {
         opts.overlayCanvas.style.display = 'none';
       }
@@ -812,6 +814,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       });
 
       if (load2Done && fsm.stateElapsedSec >= FLOW_TIMING.minLoadingSec && load2Bloom.value >= 0.96) {
+        loadingHandoffTimeSec = fsm.stateElapsedSec;
         fsm.transitionTo('FLOWER_SHOWER_B');
       }
       return;
@@ -838,7 +841,7 @@ export function mountFlowApp(opts: FlowAppOptions): { dispose(): void } {
       if (fsm.stateElapsedSec < FLOW_TIMING.loadingExitGustSec) {
         opts.overlayCanvas.style.display = 'block';
         overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawLoadingWindExit(overlayCtx, cssW, cssH, fsm.stateElapsedSec, worldTimeSec, reducedMotion);
+        drawLoadingWindExit(overlayCtx, cssW, cssH, fsm.stateElapsedSec, loadingHandoffTimeSec + fsm.stateElapsedSec, reducedMotion);
       } else {
         opts.overlayCanvas.style.display = 'none';
       }
